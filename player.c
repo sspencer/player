@@ -1,0 +1,953 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include <arpa/inet.h>
+#include <ctype.h>
+#include <errno.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <spawn.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+extern char **environ;
+
+#define DEFAULT_PORT 8888
+#define DEFAULT_VOLUME_STEP 5
+#define CONFIG_REL_PATH "/.config/player/config.ini"
+#define MAX_INFO_BYTES (256 * 1024)
+#define MAX_TOKEN_BYTES 1024
+
+typedef struct {
+    uint16_t port;
+    time_t start_time;
+    char hostname[256];
+    char token[MAX_TOKEN_BYTES + 1];
+} server_info_t;
+
+#ifndef PLAYER_TEST
+static volatile sig_atomic_t g_stop = 0;
+
+static void handle_signal(int sig) {
+    (void)sig;
+    g_stop = 1;
+}
+
+static const char *MUSIC_JXA_SCRIPT =
+    "function run(argv){"
+    "var action=argv&&argv.length>0?argv[0]:'info';"
+    "function clean(v,d){"
+    "if(d>4||v===null||v===undefined)return null;"
+    "var t=typeof v;"
+    "if(t==='boolean'||t==='number'||t==='string')return v;"
+    "if(v instanceof Date)return v.toISOString();"
+    "if(v instanceof Path)return String(v);"
+    "if(Array.isArray(v))return v.map(function(x){return clean(x,d+1);});"
+    "if(t==='function'||ObjectSpecifier.hasInstance(v)){"
+    "try{return clean(v.name(),d+1);}catch(e){return null;}"
+    "}"
+    "if(t==='object'){"
+    "var o={};var ks=Object.keys(v);"
+    "for(var i=0;i<ks.length;i++){var k=ks[i];try{o[k]=clean(v[k],d+1);}catch(e){}}"
+    "return o;"
+    "}"
+    "return null;"
+    "}"
+    "function trackId(m){"
+    "try{return m.currentTrack.persistentID();}catch(e){}"
+    "try{return m.currentTrack.id();}catch(e){}"
+    "return null;"
+    "}"
+    "var m=Application('Music');"
+    "var running=false;"
+    "try{running=m.running();}catch(e){}"
+    "if(action==='next'){"
+    "var prevId=running?trackId(m):null;"
+    "m.nextTrack();"
+    "running=true;"
+    "for(var i=0;i<15;i++){"
+    "var curId=trackId(m);"
+    "if(curId!==null&&curId!==prevId)break;"
+    "var st=null;try{st=m.playerState();}catch(e){}"
+    "if(curId===null&&st==='stopped')break;"
+    "delay(0.1);"
+    "}"
+    "}"
+    "if(!running)return JSON.stringify({music:{running:false},track:null});"
+    "var music={running:true};"
+    "try{"
+    "var ap=clean(m.properties(),0);"
+    "if(ap&&typeof ap==='object'){"
+    "var ks=Object.keys(ap);"
+    "for(var i=0;i<ks.length;i++)music[ks[i]]=ap[ks[i]];"
+    "}"
+    "}catch(e){music.error=String(e);}"
+    "var track=null;"
+    "try{"
+    "var ct=m.currentTrack;"
+    "if(ct){"
+    "var tp=clean(ct.properties(),0);"
+    "if(tp&&typeof tp==='object'&&Object.keys(tp).length>0)track=tp;"
+    "}"
+    "}catch(e){}"
+    "return JSON.stringify({music:music,track:track});"
+    "}";
+#endif
+
+static bool parse_port(const char *s, uint16_t *out) {
+    if (!s || !*s || isspace((unsigned char)*s) || *s == '+' || *s == '-') {
+        return false;
+    }
+    errno = 0;
+    char *end = NULL;
+    long val = strtol(s, &end, 10);
+    if (errno != 0 || end == s || *end != '\0' || val < 1 || val > 65535) {
+        return false;
+    }
+    *out = (uint16_t)val;
+    return true;
+}
+
+static char *trim(char *s) {
+    while (*s && isspace((unsigned char)*s)) s++;
+    size_t len = strlen(s);
+    while (len > 0 && isspace((unsigned char)s[len - 1])) {
+        s[--len] = '\0';
+    }
+    return s;
+}
+
+/* Returns: 1 if port found and valid, 0 if file/key missing, -1 on invalid value. */
+static int read_config_port(const char *path, uint16_t *out) {
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        return 0;
+    }
+
+    char line[512];
+    int status = 0;
+    while (fgets(line, sizeof(line), f)) {
+        char *p = trim(line);
+        if (*p == '\0' || *p == '#' || *p == ';' || *p == '[') {
+            continue;
+        }
+        char *eq = strchr(p, '=');
+        if (!eq) {
+            continue;
+        }
+        *eq = '\0';
+        char *key = trim(p);
+        char *val = eq + 1;
+        /* Strip inline comments. */
+        for (char *c = val; *c; c++) {
+            if (*c == '#' || *c == ';') {
+                *c = '\0';
+                break;
+            }
+        }
+        val = trim(val);
+
+        if (strcasecmp(key, "port") == 0) {
+            status = parse_port(val, out) ? 1 : -1;
+            break;
+        }
+    }
+
+    fclose(f);
+    return status;
+}
+
+static void print_usage(const char *prog) {
+    fprintf(stderr,
+            "Usage: %s [-p PORT | --port PORT | PORT]\n"
+            "Port precedence: CLI > PLAYER_PORT > ~" CONFIG_REL_PATH " > %d\n"
+            "Set PLAYER_TOKEN to require Authorization: Bearer <token> on every request.\n",
+            prog, DEFAULT_PORT);
+}
+
+/* Returns 0 on success, 1 on help requested, -1 on error. */
+static int resolve_port(int argc, char **argv, const char *config_path, uint16_t *out) {
+    const char *cli_port = NULL;
+
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+            print_usage(argv[0]);
+            return 1;
+        } else if (strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--port") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "error: %s requires a port number\n", argv[i]);
+                return -1;
+            }
+            cli_port = argv[++i];
+        } else if (strncmp(argv[i], "--port=", 7) == 0) {
+            cli_port = argv[i] + 7;
+        } else if (argv[i][0] != '-' && !cli_port) {
+            cli_port = argv[i];
+        } else {
+            fprintf(stderr, "error: unexpected argument '%s'\n", argv[i]);
+            print_usage(argv[0]);
+            return -1;
+        }
+    }
+
+    if (cli_port) {
+        if (!parse_port(cli_port, out)) {
+            fprintf(stderr, "error: invalid CLI port '%s'\n", cli_port);
+            return -1;
+        }
+        return 0;
+    }
+
+    const char *env_port = getenv("PLAYER_PORT");
+    if (env_port && *env_port) {
+        if (!parse_port(env_port, out)) {
+            fprintf(stderr, "error: invalid PLAYER_PORT '%s'\n", env_port);
+            return -1;
+        }
+        return 0;
+    }
+
+    if (config_path && *config_path) {
+        int rc = read_config_port(config_path, out);
+        if (rc < 0) {
+            fprintf(stderr, "error: invalid port in %s\n", config_path);
+            return -1;
+        }
+        if (rc == 1) {
+            return 0;
+        }
+    }
+
+    *out = DEFAULT_PORT;
+    return 0;
+}
+
+typedef int (*music_runner_fn)(const char *script);
+typedef int (*music_query_fn)(const char *action, char **out_json);
+
+#ifndef PLAYER_TEST
+static int run_osascript(const char *script) {
+    pid_t pid;
+    char *argv[] = {"osascript", "-e", (char *)script, NULL};
+    if (posix_spawn(&pid, "/usr/bin/osascript", NULL, NULL, argv, environ) != 0) {
+        return -1;
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) return -1;
+    }
+    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
+}
+
+static int run_music_query(const char *action, char **out_json) {
+    *out_json = NULL;
+    int pipefd[2];
+    if (pipe(pipefd) != 0) {
+        return -1;
+    }
+
+    posix_spawn_file_actions_t actions;
+    if (posix_spawn_file_actions_init(&actions) != 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return -1;
+    }
+    posix_spawn_file_actions_addclose(&actions, pipefd[0]);
+    posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
+    posix_spawn_file_actions_addclose(&actions, pipefd[1]);
+
+    pid_t pid;
+    char *argv[] = {"osascript", "-l", "JavaScript", "-e", (char *)MUSIC_JXA_SCRIPT, "--", (char *)action, NULL};
+    int spawn_rc = posix_spawn(&pid, "/usr/bin/osascript", &actions, NULL, argv, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(pipefd[1]);
+    if (spawn_rc != 0) {
+        close(pipefd[0]);
+        return -1;
+    }
+
+    size_t cap = 4096;
+    size_t len = 0;
+    char *buf = malloc(cap);
+    if (!buf) {
+        close(pipefd[0]);
+        waitpid(pid, NULL, 0);
+        return -1;
+    }
+
+    for (;;) {
+        if (len + 1 >= cap) {
+            if (cap >= MAX_INFO_BYTES) break;
+            size_t next_cap = cap * 2;
+            if (next_cap > MAX_INFO_BYTES) next_cap = MAX_INFO_BYTES;
+            char *tmp = realloc(buf, next_cap);
+            if (!tmp) {
+                free(buf);
+                close(pipefd[0]);
+                waitpid(pid, NULL, 0);
+                return -1;
+            }
+            buf = tmp;
+            cap = next_cap;
+        }
+        ssize_t r = read(pipefd[0], buf + len, cap - 1 - len);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            free(buf);
+            close(pipefd[0]);
+            waitpid(pid, NULL, 0);
+            return -1;
+        }
+        if (r == 0) break;
+        len += (size_t)r;
+    }
+    close(pipefd[0]);
+    buf[len] = '\0';
+
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            free(buf);
+            return -1;
+        }
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        free(buf);
+        return -1;
+    }
+
+    *out_json = buf;
+    return 0;
+}
+#endif
+
+static void write_all(int fd, const char *buf, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t w = write(fd, buf + sent, len - sent);
+        if (w <= 0) {
+            if (w < 0 && errno == EINTR) continue;
+            break;
+        }
+        sent += (size_t)w;
+    }
+}
+
+static void send_response(int fd, int code, const char *reason,
+                          const char *content_type, const char *body, size_t body_len) {
+    char hdr[256];
+    int n = snprintf(hdr, sizeof(hdr),
+                     "HTTP/1.1 %d %s\r\n"
+                     "%s"
+                     "Content-Type: %s\r\n"
+                     "Content-Length: %zu\r\n"
+                     "Connection: close\r\n"
+                     "\r\n",
+                     code, reason, code == 401 ? "WWW-Authenticate: Bearer\r\n" : "",
+                     content_type, body_len);
+    if (n <= 0) return;
+    write_all(fd, hdr, (size_t)n);
+    if (body_len > 0) {
+        write_all(fd, body, body_len);
+    }
+}
+
+static void send_text(int fd, int code, const char *reason, const char *body) {
+    send_response(fd, code, reason, "text/plain", body, strlen(body));
+}
+
+static void json_escape(const char *src, char *dst, size_t dst_size) {
+    size_t j = 0;
+    for (size_t i = 0; src[i] != '\0' && j + 2 < dst_size; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if (c == '"' || c == '\\') {
+            dst[j++] = '\\';
+            dst[j++] = (char)c;
+        } else if (c >= 0x20) {
+            dst[j++] = (char)c;
+        }
+    }
+    dst[j] = '\0';
+}
+
+static void log_request(const char *client_ip, const char *method, const char *path, int status) {
+    char ts[32] = "1970-01-01T00:00:00Z";
+    time_t now = time(NULL);
+    struct tm gmt;
+    if (gmtime_r(&now, &gmt) != NULL) {
+        strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%SZ", &gmt);
+    }
+    fprintf(stdout, "%s %s %s %s %d\n", ts, client_ip ? client_ip : "-", method, path, status);
+    fflush(stdout);
+}
+
+static int handle_json_action(int fd, const server_info_t *srv,
+                              music_query_fn query_fn, const char *action) {
+    char escaped_host[512];
+    json_escape(srv->hostname, escaped_host, sizeof(escaped_host));
+
+    char started_at[32] = "1970-01-01T00:00:00Z";
+    struct tm gmt;
+    if (gmtime_r(&srv->start_time, &gmt) != NULL) {
+        strftime(started_at, sizeof(started_at), "%Y-%m-%dT%H:%M:%SZ", &gmt);
+    }
+
+    time_t now = time(NULL);
+    long long uptime = (now >= srv->start_time) ? (long long)(now - srv->start_time) : 0;
+
+    char prefix[1024];
+    int plen = snprintf(prefix, sizeof(prefix),
+                        "{\"server\":{\"port\":%u,\"pid\":%ld,\"hostname\":\"%s\","
+                        "\"uptime_seconds\":%lld,\"started_at\":\"%s\","
+                        "\"endpoints\":[\"/play\",\"/next\",\"/info\",\"/volume/up\",\"/volume/down\"]},",
+                        srv->port, (long)getpid(), escaped_host, uptime, started_at);
+    if (plen <= 0 || (size_t)plen >= sizeof(prefix)) {
+        send_text(fd, 500, "Internal Server Error", "internal error\n");
+        return 500;
+    }
+
+    char *music_json = NULL;
+    int code = 200;
+    const char *reason = "OK";
+    const char *tail = "\"music\":{\"running\":false,\"error\":\"failed to query Music app\"},\"track\":null}\n";
+    char *trimmed = NULL;
+
+    if (query_fn(action, &music_json) == 0 && music_json != NULL) {
+        trimmed = trim(music_json);
+        size_t tlen = strlen(trimmed);
+        if (tlen >= 2 && trimmed[0] == '{' && trimmed[tlen - 1] == '}') {
+            tail = trimmed + 1;
+        } else {
+            code = 500;
+            reason = "Internal Server Error";
+        }
+    } else {
+        code = 500;
+        reason = "Internal Server Error";
+    }
+
+    size_t tail_len = strlen(tail);
+    bool need_nl = (tail_len == 0 || tail[tail_len - 1] != '\n');
+    size_t total = (size_t)plen + tail_len + (need_nl ? 1 : 0);
+    char *body = malloc(total + 1);
+    if (!body) {
+        free(music_json);
+        send_text(fd, 500, "Internal Server Error", "out of memory\n");
+        return 500;
+    }
+
+    memcpy(body, prefix, (size_t)plen);
+    memcpy(body + plen, tail, tail_len);
+    if (need_nl) {
+        body[plen + tail_len] = '\n';
+    }
+    body[total] = '\0';
+
+    send_response(fd, code, reason, "application/json", body, total);
+    free(body);
+    free(music_json);
+    return code;
+}
+
+static bool parse_volume_step(const char *query, int *out) {
+    *out = DEFAULT_VOLUME_STEP;
+    if (!query || !*query) {
+        return true;
+    }
+    const char *p = query;
+    while (*p) {
+        const char *amp = strchr(p, '&');
+        size_t len = amp ? (size_t)(amp - p) : strlen(p);
+        if (len >= 7 && strncmp(p, "amount=", 7) == 0) {
+            const char *val = p + 7;
+            size_t vlen = len - 7;
+            if (vlen == 0 || vlen > 3) {
+                return false;
+            }
+            int n = 0;
+            for (size_t i = 0; i < vlen; i++) {
+                if (!isdigit((unsigned char)val[i])) {
+                    return false;
+                }
+                n = n * 10 + (val[i] - '0');
+            }
+            if (n < 1 || n > 100) {
+                return false;
+            }
+            *out = n;
+            return true;
+        }
+        if (!amp) break;
+        p = amp + 1;
+    }
+    return true;
+}
+
+static bool set_token(server_info_t *srv, const char *token) {
+    if (!token) {
+        srv->token[0] = '\0';
+        return true;
+    }
+    size_t len = strlen(token);
+    if (!len || len > MAX_TOKEN_BYTES) return false;
+    size_t base = strspn(token, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+/");
+    if (!base || base + strspn(token + base, "=") != len) return false;
+    memcpy(srv->token, token, len + 1);
+    return true;
+}
+
+static bool matches_bearer(const char *value, const char *token) {
+    value += strspn(value, " \t");
+    if (strncasecmp(value, "Bearer ", 7) != 0) return false;
+    value += 7;
+    value += strspn(value, " ");
+    size_t len = strcspn(value, " \t");
+    const char *tail = value + len;
+    if (len != strlen(token) || tail[strspn(tail, " \t")] != '\0') return false;
+
+    // Compare all bytes even when the first byte differs.
+    volatile unsigned char diff = 0;
+    for (size_t i = 0; i < len; i++) diff |= value[i] ^ token[i];
+    return diff == 0;
+}
+
+// Split complete lines in place. Only headers before the first blank line count.
+static int read_request(int fd, char *buf, size_t capacity, const char *token) {
+    size_t used = 0;
+    size_t start = 0;
+    bool authorized = false;
+    while (used < capacity) {
+        ssize_t r = read(fd, buf + used, capacity - used);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            return 0;
+        }
+        if (r == 0) return used ? 400 : 0;
+        size_t end = used + (size_t)r;
+        for (; used < end; used++) {
+            if (buf[used] == '\0') return 400;
+            if (buf[used] != '\n') continue;
+            char *line = buf + start;
+            buf[used] = '\0';
+            if (used > start && buf[used - 1] == '\r') buf[used - 1] = '\0';
+            if (strchr(line, '\r')) return 400;
+            if (start == 0) {
+                if (!*token) return 200;
+            } else if (!*line) {
+                return authorized ? 200 : 401;
+            } else if (strncasecmp(line, "Authorization:", 14) == 0) {
+                if (authorized || !matches_bearer(line + 14, token)) return 401;
+                authorized = true;
+            } else if (*line == ' ' || *line == '\t') {
+                return 400;
+            }
+            start = used + 1;
+        }
+    }
+    return 400;
+}
+
+static void handle_client(int fd, const char *client_ip, const server_info_t *srv,
+                          music_runner_fn runner, music_query_fn query_fn) {
+    struct timeval tv = {.tv_sec = 5, .tv_usec = 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    char buf[8192];
+    int status = read_request(fd, buf, sizeof(buf), srv->token);
+    if (status == 0) return;
+    if (status == 401) {
+        send_text(fd, 401, "Unauthorized", "unauthorized\n");
+        log_request(client_ip, "-", "-", 401);
+        return;
+    }
+
+    char method[16] = {0};
+    char path[256] = {0};
+    if (status != 200 || sscanf(buf, "%15s %255s", method, path) != 2) {
+        send_text(fd, 400, "Bad Request", "bad request\n");
+        log_request(client_ip, "-", "-", 400);
+        return;
+    }
+
+    if (strcmp(method, "GET") != 0 && strcmp(method, "POST") != 0) {
+        send_text(fd, 405, "Method Not Allowed", "method not allowed\n");
+        log_request(client_ip, method, path, 405);
+        return;
+    }
+
+    char *q = strchr(path, '?');
+    const char *query = NULL;
+    if (q) {
+        *q = '\0';
+        query = q + 1;
+    }
+
+    if (strcmp(path, "/info") == 0) {
+        int status = handle_json_action(fd, srv, query_fn, "info");
+        log_request(client_ip, method, path, status);
+        return;
+    }
+
+    if (strcmp(path, "/next") == 0) {
+        int status = handle_json_action(fd, srv, query_fn, "next");
+        log_request(client_ip, method, path, status);
+        return;
+    }
+
+    if (strcmp(path, "/volume/up") == 0 || strcmp(path, "/volume/down") == 0) {
+        int step = DEFAULT_VOLUME_STEP;
+        if (!parse_volume_step(query, &step)) {
+            send_text(fd, 400, "Bad Request", "invalid volume amount\n");
+            log_request(client_ip, method, path, 400);
+            return;
+        }
+        bool up = (strcmp(path, "/volume/up") == 0);
+        char script[256];
+        snprintf(script, sizeof(script),
+                 "set v to (output volume of (get volume settings)) %c %d\n"
+                 "if v < 0 then set v to 0\n"
+                 "if v > 100 then set v to 100\n"
+                 "set volume output volume v",
+                 up ? '+' : '-', step);
+        if (runner(script) != 0) {
+            send_text(fd, 500, "Internal Server Error", "volume command failed\n");
+            log_request(client_ip, method, path, 500);
+            return;
+        }
+        send_text(fd, 200, "OK", "ok\n");
+        log_request(client_ip, method, path, 200);
+        return;
+    }
+
+    if (strcmp(path, "/play") != 0) {
+        send_text(fd, 404, "Not Found", "not found\n");
+        log_request(client_ip, method, path, 404);
+        return;
+    }
+
+    if (runner("tell application \"Music\" to playpause") != 0) {
+        send_text(fd, 500, "Internal Server Error", "music command failed\n");
+        log_request(client_ip, method, path, 500);
+        return;
+    }
+    send_text(fd, 200, "OK", "ok\n");
+    log_request(client_ip, method, path, 200);
+}
+
+#ifndef PLAYER_TEST
+int main(int argc, char **argv) {
+    char config_path[1024] = {0};
+    const char *home = getenv("HOME");
+    if (home && *home) {
+        snprintf(config_path, sizeof(config_path), "%s%s", home, CONFIG_REL_PATH);
+    }
+
+    uint16_t port = DEFAULT_PORT;
+    int rc = resolve_port(argc, argv, config_path, &port);
+    if (rc != 0) {
+        return rc > 0 ? 0 : 1;
+    }
+
+    server_info_t srv_info = {.port = port};
+    if (!set_token(&srv_info, getenv("PLAYER_TOKEN"))) {
+        fprintf(stderr, "error: invalid PLAYER_TOKEN (expected 1-%d bearer token characters)\n",
+                MAX_TOKEN_BYTES);
+        return 1;
+    }
+    // Keep the shared secret out of the environment inherited by osascript.
+    unsetenv("PLAYER_TOKEN");
+
+    signal(SIGPIPE, SIG_IGN);
+    struct sigaction sa = {0};
+    sa.sa_handler = handle_signal;
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+
+    int srv_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (srv_fd < 0) {
+        perror("socket");
+        return 1;
+    }
+
+    int opt = 1;
+    setsockopt(srv_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_port = htons(port);
+
+    if (bind(srv_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        perror("bind");
+        close(srv_fd);
+        return 1;
+    }
+    if (listen(srv_fd, 16) < 0) {
+        perror("listen");
+        close(srv_fd);
+        return 1;
+    }
+
+    srv_info.start_time = time(NULL);
+    if (gethostname(srv_info.hostname, sizeof(srv_info.hostname) - 1) != 0) {
+        snprintf(srv_info.hostname, sizeof(srv_info.hostname), "unknown");
+    }
+
+    fprintf(stdout, "Listening on 0.0.0.0:%u (/play, /next, /info, /volume/up, /volume/down) auth=%s\n",
+            port, *srv_info.token ? "bearer" : "off");
+    fflush(stdout);
+
+    // shortcut: single-threaded accept loop with 5s socket timeout; switch to poll/threads if concurrent LAN clients need simultaneous requests.
+    while (!g_stop) {
+        struct sockaddr_in client_addr = {0};
+        socklen_t client_len = sizeof(client_addr);
+        int client = accept(srv_fd, (struct sockaddr *)&client_addr, &client_len);
+        if (client < 0) {
+            if (errno == EINTR) continue;
+            perror("accept");
+            break;
+        }
+        char client_ip[INET_ADDRSTRLEN] = "-";
+        inet_ntop(AF_INET, &client_addr.sin_addr, client_ip, sizeof(client_ip));
+        handle_client(client, client_ip, &srv_info, run_osascript, run_music_query);
+        close(client);
+    }
+
+    close(srv_fd);
+    return 0;
+}
+#else
+#include <assert.h>
+
+static char g_last_script[256];
+static char g_last_action[32];
+static int g_runner_rc = 0;
+static const char *g_fake_info = NULL;
+static int g_info_rc = 0;
+
+static int fake_runner(const char *script) {
+    snprintf(g_last_script, sizeof(g_last_script), "%s", script);
+    return g_runner_rc;
+}
+
+static int fake_query(const char *action, char **out_json) {
+    snprintf(g_last_action, sizeof(g_last_action), "%s", action);
+    if (g_info_rc != 0 || !g_fake_info) {
+        *out_json = NULL;
+        return -1;
+    }
+    *out_json = strdup(g_fake_info);
+    return *out_json ? 0 : -1;
+}
+
+static void send_http_with_token(const char *req, char *resp, size_t resp_size, const char *token) {
+    server_info_t srv = {.port = 8888, .start_time = 1700000000, .hostname = "test-mac"};
+    assert(set_token(&srv, token));
+    int sv[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    assert(write(sv[0], req, strlen(req)) == (ssize_t)strlen(req));
+    assert(shutdown(sv[0], SHUT_WR) == 0);
+    handle_client(sv[1], "127.0.0.1", &srv, fake_runner, fake_query);
+    close(sv[1]);
+    ssize_t n = read(sv[0], resp, resp_size - 1);
+    assert(n >= 0);
+    resp[n] = '\0';
+    close(sv[0]);
+}
+
+static void send_http(const char *req, char *resp, size_t resp_size) {
+    send_http_with_token(req, resp, resp_size, NULL);
+}
+
+static void test_auth(void) {
+    server_info_t srv = {0};
+    assert(!set_token(&srv, ""));
+    assert(!set_token(&srv, "two words"));
+    assert(!set_token(&srv, "token\n"));
+    assert(!set_token(&srv, "a=b"));
+    assert(set_token(&srv, "a-Z._~+/9=="));
+
+    char resp[2048];
+    const char *denied[] = {
+        "GET /play HTTP/1.1\r\n\r\n",
+        "POST /next HTTP/1.1\r\nAuthorization: Bearer secret\r\n\r\n",
+        "GET /info HTTP/1.1\r\nAuthorization: Basic Secret\r\n\r\n",
+        "POST /volume/up?token=Secret HTTP/1.1\r\n\r\n",
+        "GET /volume/down HTTP/1.1\r\nAuthorization: Bearer Secret2\r\n\r\n",
+        "GET /play HTTP/1.1\r\nX-Authorization: Bearer Secret\r\n\r\n",
+        "GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\nAuthorization: Bearer Secret\r\n\r\n",
+        "POST /play HTTP/1.1\r\n\r\nAuthorization: Bearer Secret\r\n",
+    };
+    g_last_script[0] = g_last_action[0] = '\0';
+    for (size_t i = 0; i < sizeof(denied) / sizeof(denied[0]); i++) {
+        send_http_with_token(denied[i], resp, sizeof(resp), "Secret");
+        assert(strstr(resp, "401 Unauthorized") && strstr(resp, "WWW-Authenticate: Bearer\r\n"));
+        assert(!strstr(resp, "Secret"));
+        assert(!*g_last_script && !*g_last_action);
+    }
+
+    send_http_with_token("GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\n",
+                         resp, sizeof(resp), "Secret");
+    assert(strstr(resp, "400 Bad Request") && !*g_last_script);
+
+    send_http_with_token("POST /play HTTP/1.1\r\nHost: localhost\r\nauthorization:\tbearer Secret \r\n\r\n",
+                         resp, sizeof(resp), "Secret");
+    assert(strstr(resp, "200 OK") && strstr(g_last_script, "playpause"));
+
+    g_fake_info = "{\"music\":{\"running\":false},\"track\":null}";
+    send_http_with_token("GET /info HTTP/1.1\r\nAuthorization: Bearer Secret\r\n\r\n",
+                         resp, sizeof(resp), "Secret");
+    assert(strstr(resp, "200 OK") && strcmp(g_last_action, "info") == 0);
+    assert(!strstr(resp, "Secret"));
+}
+
+int main(void) {
+    uint16_t p = 0;
+
+    /* Port validation */
+    assert(parse_port("8080", &p) && p == 8080);
+    assert(parse_port("1", &p) && p == 1);
+    assert(parse_port("65535", &p) && p == 65535);
+    assert(!parse_port("0", &p));
+    assert(!parse_port("65536", &p));
+    assert(!parse_port("-1", &p));
+    assert(!parse_port("80a", &p));
+    assert(!parse_port("", &p));
+
+    /* Config file parsing and precedence */
+    const char *tmp = "/tmp/player_test_config.ini";
+    FILE *f = fopen(tmp, "w");
+    assert(f != NULL);
+    fprintf(f, "# comment\n[server]\n  port = 9123 ; inline\n");
+    fclose(f);
+
+    unsetenv("PLAYER_PORT");
+    char *argv_none[] = {"player"};
+    assert(resolve_port(1, argv_none, "/nonexistent/config.ini", &p) == 0 && p == DEFAULT_PORT);
+    assert(resolve_port(1, argv_none, tmp, &p) == 0 && p == 9123);
+
+    setenv("PLAYER_PORT", "9200", 1);
+    assert(resolve_port(1, argv_none, tmp, &p) == 0 && p == 9200);
+
+    char *argv_cli[] = {"player", "-p", "9300"};
+    assert(resolve_port(3, argv_cli, tmp, &p) == 0 && p == 9300);
+
+    char *argv_eq[] = {"player", "--port=9400"};
+    assert(resolve_port(2, argv_eq, tmp, &p) == 0 && p == 9400);
+
+    char *argv_pos[] = {"player", "9500"};
+    assert(resolve_port(2, argv_pos, tmp, &p) == 0 && p == 9500);
+    remove(tmp);
+
+    test_auth();
+
+    /* HTTP routing */
+    char resp[2048];
+    g_runner_rc = 0;
+    send_http("GET /play HTTP/1.1\r\nHost: localhost\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL);
+    assert(strcmp(g_last_script, "tell application \"Music\" to playpause") == 0);
+
+    g_info_rc = 0;
+    g_fake_info = "{\"music\":{\"running\":true,\"playerState\":\"playing\"},\"track\":{\"name\":\"Next Song\",\"artist\":\"Next Band\"}}\n";
+    send_http("POST /next?foo=1 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL);
+    assert(strstr(resp, "Content-Type: application/json") != NULL);
+    assert(strcmp(g_last_action, "next") == 0);
+    assert(strstr(resp, "\"name\":\"Next Song\"") != NULL);
+
+    send_http("GET /nope HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "404 Not Found") != NULL);
+
+    send_http("DELETE /play HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "405 Method Not Allowed") != NULL);
+
+    g_runner_rc = -1;
+    send_http("GET /play HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "500 Internal Server Error") != NULL);
+
+    /* /info: Music running with track */
+    g_info_rc = 0;
+    g_fake_info = "{\"music\":{\"running\":true,\"playerState\":\"playing\"},\"track\":{\"name\":\"Song\",\"artist\":\"Band\"}}\n";
+    send_http("GET /info HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL);
+    assert(strstr(resp, "Content-Type: application/json") != NULL);
+    assert(strstr(resp, "\"hostname\":\"test-mac\"") != NULL);
+    assert(strstr(resp, "\"playerState\":\"playing\"") != NULL);
+    assert(strstr(resp, "\"name\":\"Song\"") != NULL);
+
+    /* /info: Music not running */
+    g_fake_info = "{\"music\":{\"running\":false},\"track\":null}";
+    send_http("GET /info HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL);
+    assert(strstr(resp, "\"running\":false") != NULL);
+    assert(strstr(resp, "\"track\":null") != NULL);
+
+    /* /info: osascript failure still returns JSON */
+    g_info_rc = -1;
+    send_http("GET /info HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "500 Internal Server Error") != NULL);
+    assert(strstr(resp, "Content-Type: application/json") != NULL);
+    assert(strstr(resp, "\"error\":\"failed to query Music app\"") != NULL);
+    assert(strstr(resp, "\"/volume/up\"") != NULL);
+    assert(strstr(resp, "\"/volume/down\"") != NULL);
+
+    /* Volume step parsing */
+    int step = 0;
+    assert(parse_volume_step(NULL, &step) && step == DEFAULT_VOLUME_STEP);
+    assert(parse_volume_step("", &step) && step == DEFAULT_VOLUME_STEP);
+    assert(parse_volume_step("foo=1", &step) && step == DEFAULT_VOLUME_STEP);
+    assert(parse_volume_step("amount=1", &step) && step == 1);
+    assert(parse_volume_step("amount=100", &step) && step == 100);
+    assert(parse_volume_step("foo=1&amount=25&bar=2", &step) && step == 25);
+    assert(!parse_volume_step("amount=", &step));
+    assert(!parse_volume_step("amount=0", &step));
+    assert(!parse_volume_step("amount=101", &step));
+    assert(!parse_volume_step("amount=-5", &step));
+    assert(!parse_volume_step("amount=abc", &step));
+
+    /* /volume/up and /volume/down */
+    char expected_up[32], expected_down[32];
+    snprintf(expected_up, sizeof(expected_up), ") + %d\n", DEFAULT_VOLUME_STEP);
+    snprintf(expected_down, sizeof(expected_down), ") - %d\n", DEFAULT_VOLUME_STEP);
+
+    g_runner_rc = 0;
+    send_http("GET /volume/up HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL);
+    assert(strstr(g_last_script, expected_up) != NULL);
+
+    send_http("POST /volume/down HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL);
+    assert(strstr(g_last_script, expected_down) != NULL);
+
+    send_http("GET /volume/up?amount=25 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL);
+    assert(strstr(g_last_script, ") + 25\n") != NULL);
+
+    send_http("POST /volume/down?foo=1&amount=5 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") != NULL);
+    assert(strstr(g_last_script, ") - 5\n") != NULL);
+
+    send_http("GET /volume/up?amount=0 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "400 Bad Request") != NULL);
+
+    send_http("GET /volume/down?amount=101 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "400 Bad Request") != NULL);
+
+    g_runner_rc = -1;
+    send_http("GET /volume/up HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "500 Internal Server Error") != NULL);
+
+    puts("All tests passed.");
+    return 0;
+}
+#endif
