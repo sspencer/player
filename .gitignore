@@ -1,2 +1,3 @@
-player
-player_test
+.build/
+.swiftpm/
+/player

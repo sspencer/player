@@ -1,15 +1,14 @@
-CC ?= cc
-CFLAGS ?= -Wall -Wextra -Werror -O2 -std=c23
+SWIFT_BUILD_FLAGS ?= --build-system native
+CLT_FW := /Library/Developer/CommandLineTools/Library/Developer/Frameworks
+TEST_FLAGS := $(if $(wildcard $(CLT_FW)/Testing.framework),-Xswiftc -F$(CLT_FW) -Xlinker -F$(CLT_FW) -Xlinker -rpath -Xlinker $(CLT_FW),)
 
-player: player.c index.html
-	$(CC) $(CFLAGS) -o player player.c
+.PHONY: build test clean
 
-test: player.c index.html
-	$(CC) $(CFLAGS) -DPLAYER_TEST -o player_test player.c
-	./player_test
-	rm -f player_test
+build:
+	swift build $(SWIFT_BUILD_FLAGS) -c release
+
+test:
+	swift test $(SWIFT_BUILD_FLAGS) $(TEST_FLAGS)
 
 clean:
-	rm -f player player_test
-
-.PHONY: test clean
+	swift package clean

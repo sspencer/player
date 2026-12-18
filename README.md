@@ -22,16 +22,16 @@ and controls.
 
 ## Quick start
 
-You'll need macOS with the Music app, `make`, and a C23 compiler (Xcode 16.3
-Command Line Tools or newer). `player.c` embeds `index.html` directly with
-`#embed`, so no extra build tools are needed. At runtime, `player` uses the
-system's `/usr/bin/osascript`.
+You'll need macOS with the Music app and the Swift 6 toolchain (Xcode or the
+Xcode Command Line Tools). `player` is built with Swift Package Manager and bundles `index.html` as a
+package resource. At runtime, `player` uses `/usr/bin/osascript` (for Music
+scripting and Now Playing lookup), `NSAppleScript`, and `URLSession`.
 
 Build and start the server from the repository root.
 
 ```sh
 make
-./player
+.build/release/player
 ```
 
 Open **[http://127.0.0.1:8888/](http://127.0.0.1:8888/)** on the Mac. From
@@ -236,7 +236,9 @@ opening the app.
 
 ## Development
 
-Run `make test` to check configuration, authentication, HTTP routing, SSE,
-seeking, and volume handling. Rebuild with `make` after editing `index.html`.
-The tests use stand-ins for macOS automation, so they leave playback and
-volume unchanged. Run `make clean` to remove the compiled binaries.
+Run `make test` (or `swift test --build-system native`) to check configuration,
+authentication, HTTP routing, SSE, artwork deduplication, seeking, and volume
+handling. Rebuild with `make` after editing
+`Sources/PlayerCore/Resources/index.html`. The tests use stand-ins for macOS
+automation, so they leave playback and volume unchanged. Run `make clean` to
+remove build artifacts.
