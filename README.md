@@ -22,11 +22,11 @@ and controls.
 
 ## Quick start
 
-The server is written in Objective-C. You'll need macOS with
-Music and the Command Line Tools, including Apple Clang with C23 `#embed`
-support. The build embeds the web page and automation scripts in one
-executable. The server uses Foundation, Grand Central Dispatch, and the
-system's `/usr/bin/osascript`. There are no third-party dependencies.
+This branch implements the server in Odin. You'll need macOS with Music,
+the Command Line Tools, and Odin (tested with the December 2026 build).
+Install Odin with `brew install odin`. The compiler embeds the web page and
+automation scripts with `#load`, so you only need to deploy the executable.
+It uses the system's `/usr/bin/osascript` and has no third-party dependencies.
 
 Build and start the server from the repository root.
 
@@ -237,12 +237,15 @@ opening the app.
 
 ## Development
 
-The Makefile compiles the Objective-C sources with automatic reference
-counting and links Foundation. `Settings.m` resolves startup options.
-`Server.m` handles HTTP requests and uses one dispatch timer to publish
-snapshots to all event streams. `Music.m` runs the scripts using `NSTask`
-and checks artwork against the requested track. Playback and volume changes
-are serialized separately from artwork downloads.
+The Makefile runs `odin build . -o:speed -vet -out:player`. The server
+follows the C version's single-threaded design. In `main.odin`, a shared
+`poll` loop handles partial HTTP requests and broadcasts one snapshot to all
+event streams. A slow artwork download can delay other requests.
+
+- `config.odin` resolves command-line, environment, and file settings.
+- `http.odin` parses requests and checks authentication and parameters.
+- `music.odin` runs the embedded scripts and checks artwork and JSON.
+- `tests.odin` exercises all 18 endpoints with a simulated Music backend.
 
 Run `make test` to check configuration, authentication, HTTP routing, SSE,
 seeking, and volume handling. Rebuild with `make` after editing `index.html`.
@@ -265,6 +268,7 @@ stays consistent as `master` evolves.
 | C | [`c`](https://github.com/sspencer/player/tree/c) | 1 | 1,537 | 85 KB | ~0.2 s |
 | Go | [`go`](https://github.com/sspencer/player/tree/go) | 7 | 1,962 | 9.8 MB | 0.75 s |
 | Objective-C | [`objc`](https://github.com/sspencer/player/tree/objc) | 9 | 1,038 | 112 KiB | 0.95 s |
+| Odin | `odin` | 8 | 995 | 413 KiB | 3.39 s |
 | Rust | [`rust`](https://github.com/sspencer/player/tree/rust) | 10 | 1,245 | 753 KiB | 3.20 s |
 | Swift | [`swift`](https://github.com/sspencer/player/tree/swift) | 8 | 2,078 | 310 KB + bundle | ~24 s cold, ~4 s incremental |
 | Zig | [`zig`](https://github.com/sspencer/player/tree/zig) | 7 | 977 | 231 KiB | 1.81 s |
@@ -274,8 +278,8 @@ They exclude the shared HTML, Makefiles, and documentation. Zig's total
 includes 749 lines of Zig and 228 lines of JavaScript and AppleScript.
 
 These are individual builds on the Mac mini. Cache state and optimization
-settings varied, so timings are approximate. Go used `go build` and Zig
-used `ReleaseSmall`. Rust used the default release profile after `cargo clean`
+settings varied, so timings are approximate. Go used `go build`, Odin used
+`-o:speed`, and Zig used `ReleaseSmall`. Rust used the default release profile after `cargo clean`
 with crates already downloaded. Its count includes `Cargo.toml` and excludes
 the generated lockfile. Swift needs a resource bundle beside the executable.
 The other versions ship as a single file.
@@ -287,6 +291,7 @@ The other versions ship as a single file.
 | C | C23 `#embed` | Single-threaded `poll` | Custom assertions with `-DPLAYER_TEST` |
 | Go | `//go:embed index.html` | Concurrent `net/http` handlers | `go test -race -v ./...` (1.36 s) |
 | Objective-C | C23 `#embed` | Grand Central Dispatch and a shared timer | C assertions with a simulated Music backend |
+| Odin | `#load` | Single-threaded `poll` | `odin test . -vet` |
 | Rust | `include_bytes!` | Fixed worker pool and shared event thread | `cargo test --locked` |
 | Swift | Swift Package Manager `.copy` and `Bundle.module` | Single-threaded `poll` | Swift Testing with Command Line Tools framework flags |
 | Zig | `@embedFile` | Single-threaded `poll` | `zig test player.zig -lc` |
