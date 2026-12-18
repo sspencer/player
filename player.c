@@ -69,9 +69,9 @@ static const char *MUSIC_JXA_SCRIPT =
     "var m=Application('Music');"
     "var running=false;"
     "try{running=m.running();}catch(e){}"
-    "if(action==='next'){"
+    "if(action==='next'||action==='previous'){"
     "var prevId=running?trackId(m):null;"
-    "m.nextTrack();"
+    "if(action==='next')m.nextTrack();else m.previousTrack();"
     "running=true;"
     "for(var i=0;i<15;i++){"
     "var curId=trackId(m);"
@@ -443,6 +443,7 @@ static void log_request(const char *client_ip, const char *method, const char *p
 static const char *const actions[] = {
     "info", "now", "next",
     "play",
+    "previous",
     "volume/up", "volume/down",
 };
 
@@ -974,6 +975,8 @@ int main(void) {
     test_auth();
     check_action("now", "{\"state\":\"paused\",\"position\":12.5,\"track\":{\"name\":\"Song\"}}\n");
     check_action("now", "{\"state\":\"stopped\",\"position\":null,\"track\":null}\n");
+
+    check_action("previous", "{\"state\":\"playing\",\"position\":0,\"track\":{\"name\":\"Earlier\"}}\n");
 
     /* HTTP routing */
     char resp[2048];

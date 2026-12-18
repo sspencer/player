@@ -107,6 +107,7 @@ commands that change playback or volume.
 | `/info` | Get server details, Music state, and the current track | JSON |
 | `/play` | Toggle between play and pause | Plain text `ok` |
 | `/next` | Skip to the next track and return its summary | Playback JSON |
+| `/previous` | Go back one track | Playback JSON |
 | `/volume/up` | Raise the Mac's output volume | Plain text `ok` |
 | `/volume/down` | Lower the Mac's output volume | Plain text `ok` |
 
