@@ -72,6 +72,7 @@ static const char *MUSIC_JXA_SCRIPT =
     "if(action==='play'){m.play();running=true;}"
     "if(action==='pause'&&running)m.pause();"
     "if(action==='resume'&&running&&m.playerState()==='paused')m.play();"
+    "if(action==='toggle'){m.playpause();running=true;}"
     "if(action==='next'||action==='previous'){"
     "var prevId=running?trackId(m):null;"
     "if(action==='next')m.nextTrack();else m.previousTrack();"
@@ -449,6 +450,7 @@ static const char *const actions[] = {
     "previous",
     "pause",
     "resume",
+    "toggle",
     "volume/up", "volume/down",
 };
 
@@ -976,6 +978,8 @@ int main(void) {
     check_action("pause", "{\"state\":\"paused\",\"position\":19,\"track\":{\"name\":\"Song\"}}\n");
 
     check_action("resume", "{\"state\":\"playing\",\"position\":19,\"track\":{\"name\":\"Song\"}}\n");
+
+    check_action("toggle", "{\"state\":\"paused\",\"position\":12,\"track\":{\"name\":\"Song\"}}\n");
 
     /* HTTP routing */
     char resp[2048];
