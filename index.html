@@ -39,14 +39,29 @@ body:not(.live) .device:after{background:#ffffff40}
 #expand:before{content:"";position:absolute;width:1px;height:20px;background:#ffffff24;transform:translateX(-32px)}
 #expand svg{width:20px;height:20px}
 main{display:grid;grid-template-columns:47% 41%;justify-content:space-between;align-items:center;margin:auto;width:min(84vw,1160px);min-height:100svh;padding:125px 0 110px}
-.sleeve{position:relative;width:86%;max-width:60vh;aspect-ratio:1;isolation:isolate;user-select:none}
+.sleeve{position:relative;width:74%;max-width:60vh;aspect-ratio:1;isolation:isolate;user-select:none}
 .cover{width:100%;height:100%;border-radius:3.6%;overflow:hidden;box-shadow:0 38px 70px -15px #0009,0 6px 22px #0004;position:relative;background:#201825}
 .cover:after{position:absolute;content:"";inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #fff2;background:linear-gradient(130deg,#ffffff0d,transparent 35%);pointer-events:none}
 .cover img,canvas{width:100%;height:100%;display:block;object-fit:cover}
 .cover img{position:absolute;inset:0}
-.disc{position:absolute;z-index:-1;top:3%;left:26%;width:94%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#0007 0 1px,transparent 1.3px 2.8px),conic-gradient(from 5deg,#111114,#45434a 13%,#131316 20%,#08080a 26%,#2e2d32 37%,#080809 45%,#18191b 70%,#666 78%,#07060a 88%,#111114);box-shadow:0 20px 50px #0008,inset 0 0 0 2px #09090a,inset 0 0 0 3px #ffffff27,inset 0 0 0 8px #0009;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
-.disc:after{content:"";position:absolute;inset:6%;border:2px solid #0006;border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff10,0 0 0 1px #ffffff12}
-.playing .disc{transform:translateX(5%)}
+.sleeve:before{content:"";position:absolute;z-index:-2;inset:0 -54% 0 40%;border-radius:3.2%;background:linear-gradient(125deg,#45444a,#29282d 60%,#1c1b20);box-shadow:inset 0 1px 1px #fff5,inset -1px 0 1px #fff2,0 4px 0 #0d0c10,0 18px 38px #0006}
+.disc{position:absolute;z-index:-1;top:3%;left:47.5%;width:94%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#0006 0 1px,transparent 1.3px 2.8px),conic-gradient(from 5deg,#111114,#45434a 13%,#131316 20%,#08080a 26%,#2e2d32 37%,#080809 45%,#18191b 70%,#666 78%,#07060a 88%,#111114);box-shadow:0 2px 0 2px #070709,0 0 0 3px #77767a,0 4px 9px 4px #0009,inset 0 0 0 2px #09090a,inset 0 0 0 3px #ffffff27,inset 0 0 0 8px #0009}
+.disc:before,.disc:after{content:"";position:absolute;border-radius:50%}
+.disc:before{inset:5%;border:2px solid #0006;box-shadow:inset 0 0 0 1px #ffffff12,0 0 0 1px #ffffff12;background:repeating-radial-gradient(circle,transparent 0 10%,#0006 10.25% 10.85%,#fff1 11%,transparent 11.3% 13%)}
+/* Let the pressing turn under stationary reflections at 33 1/3 rpm. */
+.disc:after,.disc i{animation:spin 1.8s linear infinite paused}
+.disc:after{inset:1%;background:conic-gradient(transparent 8%,#fff1 13%,transparent 22% 55%,#fff1 60%,transparent 65%)}
+.disc i{position:absolute;inset:34%;border-radius:50%;box-shadow:0 0 0 6px #0a090d,0 0 0 7px #fff2;background:radial-gradient(circle,transparent 55%,#120f1655 56% 57%,transparent 58%),conic-gradient(from 20deg,var(--wash) 0 28%,var(--accent) 28% 30%,var(--wash) 30% 74%,var(--accent) 74% 76%,var(--wash) 76%)}
+.playing .disc:after,.playing .disc i{animation-play-state:running}
+@keyframes spin{to{transform:rotate(1turn)}}
+.tonearm{position:absolute;inset:0;width:154%;height:100%;pointer-events:none;stroke:none;overflow:visible;filter:drop-shadow(0 2px 2px #0007)}
+.lamp{fill:#0c0c10}
+.playing .lamp{fill:#ff9364;filter:drop-shadow(0 0 1px #ff5b22)}
+#arm{transform:rotate(var(--groove,-11deg));transition:transform .26s linear}
+#arm.returning{transform:rotate(0deg)}
+#arm.cue{transition:transform .65s cubic-bezier(.4,0,.2,1)}
+.pickup{transform:scaleY(.965);filter:drop-shadow(2px 5px 3px #000b);transition:transform .2s,filter .2s}
+.playing #arm:not(.lift) .pickup{transform:none;filter:drop-shadow(0 1px 1px #0009)}
 .panel{min-width:0}
 .caption{gap:11px;font-weight:650;text-transform:uppercase;font-size:11px;letter-spacing:.2em;color:var(--accent);height:20px;margin-bottom:24px}
 .meter{height:16px;display:flex;gap:3px;align-items:center}
@@ -97,7 +112,7 @@ dialog button,dialog button:hover{background:var(--accent);color:#1d1515;font-we
  .brand{font-size:20px;gap:7px}.brand svg{width:28px}
  .tools{gap:18px}.device{font-size:12px}
  main{width:min(87vw,460px);min-height:calc(100svh - 76px);padding:2vh 0 max(3vh,env(safe-area-inset-bottom));grid-template-columns:1fr;gap:clamp(23px,4vh,44px);align-content:center}
- .sleeve{width:min(70vw,38svh,390px);margin:auto;transform:translateX(-11%)}
+ .sleeve{width:min(58vw,38svh,310px);margin:auto;transform:translateX(-27%)}
  .caption{font-size:10px;margin-bottom:12px}
  h1{font-size:clamp(32px,8.8vw,46px)}h1.long{font-size:28px}
  #artist{margin-top:7px;font-size:19px}.album{margin-top:6px;font-size:14px}
@@ -107,11 +122,11 @@ dialog button,dialog button:hover{background:var(--accent);color:#1d1515;font-we
 @media(min-width:681px) and (max-height:630px) and (orientation:landscape){
  header{padding-top:12px;padding-bottom:12px}
  main{padding:72px 0 22px;width:88vw;grid-template-columns:44% 47%}
- .sleeve{margin:auto;max-width:68vh}.caption{margin-bottom:10px}h1{font-size:36px}
+ .sleeve{width:69%;max-width:68vh}.caption{margin-bottom:10px}h1{font-size:36px}
  #artist{font-size:18px;margin-top:5px}.album{font-size:14px;margin-top:5px}
  .timeline{margin-top:10px}.transport{margin:8px -6px}#toggle{width:56px;height:56px}
 }
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -136,7 +151,68 @@ dialog button,dialog button:hover{background:var(--accent);color:#1d1515;font-we
 </header>
 <main>
  <div class="sleeve">
-  <div class="disc"></div>
+  <div class="disc" aria-hidden="true"><i></i></div>
+  <svg class="tonearm" viewBox="0 0 154 100" aria-hidden="true">
+   <defs>
+    <linearGradient id="chrome">
+     <stop stop-color="#38383c"/><stop offset=".16" stop-color="#aaa8a5"/>
+     <stop offset=".33" stop-color="#fffef6"/><stop offset=".54" stop-color="#cac8c6"/>
+     <stop offset=".78" stop-color="#575860"/><stop offset="1" stop-color="#aba9a9"/>
+    </linearGradient>
+    <linearGradient id="steel" x2=".75" y2="1">
+     <stop stop-color="#fffdf2"/><stop offset=".31" stop-color="#bbb9b6"/>
+     <stop offset=".58" stop-color="#63626a"/><stop offset="1" stop-color="#242328"/>
+    </linearGradient>
+    <radialGradient id="bearing" cx=".35" cy=".25" r=".78">
+     <stop stop-color="#56545a"/><stop offset=".55" stop-color="#2b2b30"/><stop offset="1" stop-color="#0c0c10"/>
+    </radialGradient>
+    <path id="tube" d="M0 0V24C0 31 3.3 32 1.6 40"/>
+   </defs>
+   <g transform="translate(143 90)">
+    <circle r="4.6" fill="#0e0d11" stroke="#4f4e54" stroke-width=".3"/>
+    <circle r="3.8" fill="url(#steel)"/><circle r="3.35" fill="url(#bearing)"/>
+    <path d="M0-2.8V-1.3" stroke="#dad7d0" stroke-width=".4"/>
+    <circle class="lamp" cx="-7" r=".72"/>
+   </g>
+   <g transform="translate(138 14)">
+    <circle cy=".9" r="7.9" fill="#0008"/>
+    <circle r="7.6" fill="#131317" stroke="url(#steel)" stroke-width=".45"/>
+    <circle r="6.6" fill="url(#bearing)" stroke="#555359" stroke-width=".2"/>
+    <circle r="5.6" stroke="#d4cfbf" stroke-width=".65" stroke-dasharray=".16 1.1"/>
+    <circle r="4.75" fill="url(#steel)"/>
+    <g transform="translate(6.5 20) rotate(-11)">
+     <rect x="-3" y="-1.6" width="6" height="3.2" rx=".8" fill="#111115" stroke="#535156" stroke-width=".25"/>
+     <path d="M-2 0H2" stroke="#9c999a" stroke-width=".6"/>
+     <path d="M-2-1V1M2-1V1" stroke="#39383e" stroke-width="1.3"/>
+    </g>
+    <g id="arm">
+     <g class="pickup">
+      <rect x="-1.5" y="-11" width="3" height="18" rx=".7" fill="url(#chrome)"/>
+      <rect x="-3.4" y="-12" width="6.8" height="5.6" rx=".8" fill="url(#chrome)" stroke="#222126" stroke-width=".3"/>
+      <path d="M-3.2-10.9H3.2M-3.2-7.6H3.2" stroke="#0009" stroke-width=".38"/>
+      <use href="#tube" stroke="#141317" stroke-width="2.75"/>
+      <use href="#tube" stroke="#96969a" stroke-width="2.32"/>
+      <use href="#tube" x="-.36" stroke="#f8f7ef" stroke-width=".86"/>
+      <use href="#tube" x=".73" stroke="#44454d" stroke-width=".52"/>
+      <rect x="-1.68" y="4" width="3.36" height="4.6" rx=".4" fill="url(#chrome)"/>
+      <path d="M-1.5 7.3H1.5" stroke="#1d1c21" stroke-width=".5"/>
+      <g transform="translate(0 48) rotate(12)">
+       <rect x="-1.55" y="-10.6" width="3.1" height="3" rx=".45" fill="url(#chrome)"/>
+       <path d="M1-6H5L6-7" stroke="url(#steel)" stroke-width=".85"/>
+       <path d="M-1.6-8.5H1.6L2.4-5.1V-1H-2.4V-5.1Z" fill="url(#bearing)" stroke="#8f8c88" stroke-width=".28"/>
+       <path d="M-2.1-2.7H2.1V-.6L1.45 0H-1.45L-2.1-.6Z" fill="#ed7045"/>
+       <path d="M-1.9-2.6H1.9" stroke="#ffc998" stroke-width=".36"/>
+       <circle cx="-1" cy="-5.6" r=".42" fill="url(#steel)"/><circle cx="1" cy="-5.6" r=".42" fill="url(#steel)"/>
+       <path d="M0-.8V.35" stroke="#eee" stroke-width=".33"/>
+      </g>
+     </g>
+     <rect x="-4" y="-2.45" width="8" height="4.9" rx=".9" fill="url(#chrome)"/>
+     <circle r="3.65" fill="url(#bearing)" stroke="#101013" stroke-width=".3"/>
+     <circle r="2.5" fill="url(#steel)"/><circle r="1.85" fill="#26252a"/>
+     <circle r=".8" fill="url(#chrome)"/>
+    </g>
+   </g>
+  </svg>
   <div class="cover"><canvas id="fallback" width="1000" height="1000" aria-hidden="true"></canvas><img id="art" alt="" hidden></div>
  </div>
  <section class="panel" aria-label="Music controls">
@@ -321,8 +397,8 @@ async function loadCover(id,signal,attempt=0) {
   }
   finally { if(url && url!==coverUrl) URL.revokeObjectURL(url); }
 }
+const metadata=t=>t&&JSON.stringify([t.name,t.album,t.artist,t.duration]);
 function updateCover(data) {
-  const metadata=t=>t&&JSON.stringify([t.name,t.album,t.artist,t.duration]);
   const key=metadata(data.track);
   if(!key) { stopCover(); clearCover(); return; }
   // Skip responses can arrive before the event with the track's identifier.
@@ -360,7 +436,41 @@ function clock(seconds) {
 function progress(el,percent) {
   el.style.setProperty('--progress', Math.max(0,Math.min(100,percent))+'%');
 }
+const arm=$('arm');
+let armId, cueTimer;
+function cueArm(data) {
+  const changed=metadata(data.track)!==metadata(current.track);
+  const newId=armId!=null && data.id!=null && armId!==data.id;
+  // A command response may describe the new song before SSE supplies its ID.
+  if(changed || data.id!=null) armId=data.id;
+  if(!changed && !newId) return;
+  clearTimeout(cueTimer);
+  const from=getComputedStyle(arm).transform;
+  arm.style.transform='';
+  arm.classList.remove('returning','cue','lift');
+  if(!data.track || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  // Lift in place, swing to the lead-in groove, then lower onto the new track.
+  const returnToEdge=!!current.track;
+  // Keep the previous angle during lift even as the clock resets.
+  arm.style.transform=from;
+  arm.classList.add('lift');
+  cueTimer=setTimeout(()=>{
+    arm.style.transform='';
+    arm.classList.add('cue');
+    arm.classList.toggle('returning',returnToEdge);
+    cueTimer=setTimeout(()=>{
+      arm.classList.remove('returning','cue');
+      cueTimer=setTimeout(()=>arm.classList.remove('lift'),returnToEdge?280:0);
+    },680);
+  },210);
+}
 function showTime(seconds) {
+  // The stylus travels on a 48-unit arc about the fixed bearing (138,14).
+  const duration=current.track?.duration;
+  const fraction=duration>0?Math.max(0,Math.min(1,seconds/duration)):0;
+  const angle=current.track && current.state!=='stopped'?31*fraction:-11;
+  arm.style.setProperty('--groove',angle+'deg');
   put('elapsed',clock(seconds));
   seek.setAttribute('aria-valuetext', clock(seconds));
   progress(seek,seconds/seek.max*100);
@@ -382,6 +492,7 @@ function showVolume(value) {
 }
 function render(data) {
   if('state' in data) {
+    cueArm(data);
     updateCover(data);
     current={...current,...data};
     lastUpdate=performance.now();

@@ -57,6 +57,11 @@ volume. The buttons control playback, skipping, shuffle, repeat, mute, and
 full screen where supported. With focus outside the controls, press **Space**
 to play or pause, **←** or **→** to skip, and **M** to mute or unmute.
 
+The record spins at 33⅓ rpm while music plays. The needle follows the
+timeline, including when you seek. It lifts when you pause and swings back
+to the outer groove for each new song. The player respects the system’s
+Reduce Motion setting.
+
 The page uses the current album cover to color the background and controls.
 When the song changes, it keeps the previous cover briefly while checking for
 a new one, then falls back to a locally drawn sunset and matching colors if no
