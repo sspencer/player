@@ -84,18 +84,7 @@ h1.long{font-size:clamp(30px,3.1vw,48px)}
 .album svg{width:16px;height:16px}
 #album{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .timeline{margin-top:32px}
-.scrubber{position:relative;touch-action:pan-y}
-.scrubber:has(#seek:enabled){cursor:pointer}
-input#seek{pointer-events:none}
-#grip{position:absolute;top:50%;left:calc(6px + (100% - 12px)*var(--position,0));transform:translate(-50%,-50%);width:24px;height:32px;touch-action:none;cursor:grab}
-#seek::-webkit-slider-thumb{opacity:0}
-#seek::-moz-range-thumb{opacity:0}
-#grip:before{content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 1px 6px #0004}
-#grip:active{cursor:grabbing}
-#grip:active:before{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 26%,transparent)}
-#seek:disabled + #grip{display:none}
-@media(pointer:coarse){#grip{width:40px;height:40px}}
-input[type=range]{appearance:none;-webkit-appearance:none;display:block;height:26px;margin:0;width:100%;cursor:pointer;background:linear-gradient(to right,var(--fill,var(--accent)) 0 var(--progress,0%),#ffffff38 var(--progress,0%) 100%) center/100% 4px no-repeat;border-radius:3px;touch-action:pan-y}
+input[type=range]{appearance:none;-webkit-appearance:none;display:block;height:26px;margin:0;width:100%;cursor:pointer;background:linear-gradient(to right,var(--fill,var(--accent)) 0 var(--progress,0%),#ffffff38 var(--progress,0%) 100%) center/100% 4px no-repeat;border-radius:3px;touch-action:none}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;background:var(--fill,var(--accent));box-shadow:0 1px 6px #0003}
 input[type=range]::-moz-range-thumb{border:none;width:12px;height:12px;border-radius:50%;background:var(--fill,var(--accent))}
 input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.22)}
@@ -363,10 +352,7 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
    <div class="album" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12a6 6 0 0 1 6-6m6 6a6 6 0 0 1-6 6"/></svg><span id="album"></span></div>
   </div>
   <div class="timeline">
-   <div class="scrubber">
-    <input type="range" min="0" max="1" value="0" id="seek" aria-label="Track position" disabled>
-    <span id="grip" aria-hidden="true"></span>
-   </div>
+   <input type="range" min="0" max="1" value="0" id="seek" aria-label="Track position" disabled>
    <div class="times"><span id="elapsed">0:00</span><span id="duration">–:––</span></div>
   </div>
   <div class="transport">
@@ -402,11 +388,11 @@ const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = 
 const seek = $('seek'), volume = $('volume'), login = $('login');
 let token = '', connected = false, current = {}, lastUpdate = 0;
 let coverKey = '', coverUrl = '', noticeTimer, stream, retryArt, fallbackArt, coverRequest;
-let editingVolume=false;
-const grip=$('grip'), scrubber=seek.parentElement;
-let linePress=null;
-let drag=null, pendingSeek, seeking=false, trackVersion=0;
-
+let trackVersion=0;
+const sending=new Set(), previews=new Set();
+function editing(slider) {
+  return slider.matches(':active') || previews.has(slider) || sending.has(slider);
+}
 // Only presentation preferences persist. The bearer token stays in memory.
 const finishes={
   plinth:[['graphite','Graphite','#323136'],['walnut','Walnut','#975633'],['silver','Brushed silver','#c6c6c7']],
@@ -800,10 +786,9 @@ function showTime(seconds) {
   put('elapsed',clock(seconds));
   seek.setAttribute('aria-valuetext', clock(seconds));
   progress(seek,seconds/seek.max*100);
-  grip.style.setProperty('--position',Math.min(1,seconds/seek.max));
 }
 function tick() {
-  if(drag || pendingSeek!=null || seeking) return;
+  if(editing(seek)) return;
   const duration=current.track?.duration;
   const elapsed=connected && current.state==='playing' && current.position!=null ?
     (performance.now()-lastUpdate)/1000 : 0;
@@ -822,7 +807,6 @@ function render(data) {
     const changed=metadata(data.track)!==metadata(current.track);
     if(changed || (data.id!=null && current.id!=null && data.id!==current.id)) {
       trackVersion++;
-      cancelScrub();
     }
     cueArm(data);
     updateCover(data);
@@ -847,7 +831,7 @@ function render(data) {
   }
   if(typeof data.volume==='number') {
     volume.disabled=false;
-    if(!editingVolume) showVolume(data.volume);
+    if(!editing(volume)) showVolume(data.volume);
     label($('mute'),data.muted?'Unmute':'Mute');
     icon($('mute'),data.muted?'silent':'sound');
   }
@@ -918,86 +902,46 @@ async function command(path,version) {
 }
 for(const action of ['toggle','next','previous','shuffle','repeat','mute'])
   $(action).onclick=()=>command(action);
-// Preview locally until release. Live snapshots still update current, so a
-// cancelled drag can immediately return to the real playback position.
-function cancelScrub() {
-  linePress=drag=null;
-  pendingSeek=null;
-}
-async function commitSeek() {
-  pendingSeek=seek.valueAsNumber;
-  if(seeking) return;
-  seeking=true;
-  while(pendingSeek!=null) {
-    const target=pendingSeek;
-    pendingSeek=null;
-    await command('seek?position='+target,trackVersion);
+// Both sliders use native range gestures. Preview on input and send on
+// change, keeping only the latest value while a previous request finishes.
+function bindSlider(slider,preview,path) {
+  let pending, pressVersion;
+  slider.onpointerdown=()=>{ pressVersion=trackVersion; };
+  slider.onpointerup=()=>{
+    slider.focus({preventScroll:true});
+    // WebKit can emit input without change on a touch tap.
+    commit();
+  };
+  // WebKit cancels pointer events when native touch tracking takes over.
+  slider.onpointercancel=e=>{
+    if(e.pointerType!=='touch') previews.delete(slider);
+  };
+  slider.ontouchcancel=()=>previews.delete(slider);
+  slider.ontouchend=commit;
+  slider.onkeydown=()=>{ pressVersion=trackVersion; };
+  slider.oninput=()=>{
+    previews.add(slider);
+    preview(slider.valueAsNumber);
+  };
+  slider.onchange=commit;
+  async function commit() {
+    if(!previews.delete(slider)) return;
+    const version=slider===seek ? pressVersion : undefined;
+    pending={value:slider.value,version};
+    if(sending.has(slider)) return;
+    sending.add(slider);
+    while(pending) {
+      const next=pending;
+      pending=null;
+      if(next.version==null || next.version===trackVersion)
+        await command(path+next.value,next.version);
+    }
+    sending.delete(slider);
+    if(slider===seek) tick();
   }
-  seeking=false;
-  tick();
 }
-// A tap on the line seeks once. Only a press on the handle starts a drag.
-scrubber.onpointerdown=e=>{
-  if(e.target!==scrubber || !e.isPrimary || e.button!==0 || drag || seek.disabled) return;
-  linePress={id:e.pointerId,x:e.clientX,y:e.clientY};
-  scrubber.setPointerCapture(e.pointerId);
-};
-scrubber.onpointerup=e=>{
-  if(e.pointerId!==linePress?.id) return;
-  const press=linePress;
-  linePress=null;
-  if(seek.disabled || Math.hypot(e.clientX-press.x,e.clientY-press.y)>8) return;
-  const bounds=seek.getBoundingClientRect();
-  seek.focus({preventScroll:true});
-  seek.value=(press.x-bounds.left-6)*seek.max/(bounds.width-12);
-  showTime(seek.valueAsNumber);
-  commitSeek();
-};
-scrubber.onlostpointercapture=()=>{ linePress=null; };
-grip.onpointerdown=e=>{
-  if(!e.isPrimary || e.button!==0 || drag || seek.disabled) return;
-  e.preventDefault();
-  seek.focus({preventScroll:true});
-  grip.setPointerCapture(e.pointerId);
-  drag={id:e.pointerId,x:e.clientX,start:seek.valueAsNumber};
-};
-function previewDrag(e) {
-  const width=seek.getBoundingClientRect().width-12;
-  seek.value=drag.start+(e.clientX-drag.x)*seek.max/width;
-  showTime(seek.valueAsNumber);
-}
-function abandonDrag() {
-  if(!drag) return;
-  drag=null;
-  tick();
-}
-grip.onpointermove=e=>{
-  if(e.pointerId!==drag?.id) return;
-  if(!(e.buttons&1)) { abandonDrag(); return; }
-  previewDrag(e);
-};
-grip.onpointerup=e=>{
-  if(e.pointerId!==drag?.id) return;
-  previewDrag(e);
-  const changed=seek.valueAsNumber!==drag.start;
-  drag=null;
-  if(changed) commitSeek(); else tick();
-};
-grip.onlostpointercapture=grip.onpointercancel=e=>{
-  if(e.pointerId===drag?.id) abandonDrag();
-};
-window.addEventListener('blur',abandonDrag);
-seek.oninput=()=>showTime(seek.valueAsNumber);
-seek.onchange=commitSeek;
-volume.oninput=()=>{
-  editingVolume=true;
-  showVolume(volume.value);
-};
-volume.onchange=async()=>{
-  await command('volume/set?amount='+volume.value);
-  editingVolume=false;
-};
-volume.onpointercancel=()=>{ editingVolume=false; };
+bindSlider(seek,showTime,'seek?position=');
+bindSlider(volume,showVolume,'volume/set?amount=');
 login.oncancel=e=>e.preventDefault();
 $('unlock').onsubmit=e=>{
   e.preventDefault();
