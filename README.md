@@ -111,6 +111,7 @@ commands that change playback or volume.
 | `/toggle` | Toggle between play and pause | Playback JSON |
 | `/next` | Skip to the next track and return its summary | Playback JSON |
 | `/previous` | Go back one track | Playback JSON |
+| `/shuffle` | Toggle shuffle | `{"shuffle":true}` |
 | `/volume/up` | Raise the Mac's output volume | Plain text `ok` |
 | `/volume/down` | Lower the Mac's output volume | Plain text `ok` |
 
