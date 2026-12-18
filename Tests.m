@@ -106,8 +106,8 @@ static NSDictionary *body(NSString *response) {
 static void testAuth(void) {
     FakeMusic *music = [FakeMusic new];
     Server *s = [[Server alloc] initWithSettings:parse(@[@"-t",@"Secret"], @{}) music:music];
-    NSString *page = [NSString stringWithContentsOfFile:@"index.html" encoding:NSUTF8StringEncoding error:nil];
-    assert(page.length && [get(s, @"/") hasSuffix:page]);
+    NSString *html = get(s, @"/");
+    assert([html containsString:@"data-ui-version="] && ![html containsString:@"__UI_VERSION__"]);
     assert([body(get(s, @"/manifest.webmanifest"))[@"display"] isEqual:@"standalone"]);
     assert([get(s, @"/sw.js") containsString:@"text/javascript"]);
     assert([exchange(s, @"POST /sw.js HTTP/1.1\r\n\r\n") containsString:@"401 Unauthorized"]);
@@ -182,6 +182,8 @@ static void testCovers(void) {
 static void testEvents(void) {
     FakeMusic *music = [FakeMusic new];
     Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
+    NSString *html = get(s, @"/");
+    NSString *page = [NSString stringWithContentsOfFile:@"index.html" encoding:NSUTF8StringEncoding error:nil];
     int streams[16];
     for (int i=0; i<16; i++) {
         streams[i] = connectTo(s, @"GET /events HTTP/1.1\r\n\r\n");
@@ -193,6 +195,10 @@ static void testEvents(void) {
     for (int i=0; i<16; i++) {
         NSString *frame = receive(streams[i]);
         assert([frame hasPrefix:@"data: {"] && [frame hasSuffix:@"\n\n"] && [frame containsString:@"events"]);
+        NSData *payload = bytes([frame substringFromIndex:6]);
+        NSDictionary *event = [NSJSONSerialization JSONObjectWithData:payload options:0 error:nil];
+        NSString *version = event[@"uiVersion"];
+        assert(version.length && [html hasSuffix:[page stringByReplacingOccurrencesOfString:@"__UI_VERSION__" withString:version]]);
         close(streams[i]);
     }
     [s publish];

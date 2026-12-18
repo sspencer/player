@@ -1,4 +1,5 @@
 #import "Player.h"
+#import <CommonCrypto/CommonDigest.h>
 #import <arpa/inet.h>
 #import <fcntl.h>
 #import <unistd.h>
@@ -20,13 +21,34 @@ static const unsigned char largeIcon[] = {
 #embed "web/icon-512.png"
 };
 
+// Fingerprint the embedded browser assets once, independent of Git and build time.
+static NSString *uiVersion(void) {
+    static NSString *version;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        CC_SHA256_CTX ctx;
+        unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+        CC_SHA256_Init(&ctx);
+        CC_SHA256_Update(&ctx, page, sizeof page);
+        CC_SHA256_Update(&ctx, manifest, sizeof manifest);
+        CC_SHA256_Update(&ctx, worker, sizeof worker);
+        CC_SHA256_Update(&ctx, smallIcon, sizeof smallIcon);
+        CC_SHA256_Update(&ctx, largeIcon, sizeof largeIcon);
+        CC_SHA256_Final(digest, &ctx);
+        version = [[NSData dataWithBytes:digest length:sizeof digest] base64EncodedStringWithOptions:0];
+    });
+    return version;
+}
+
 // The public shell must load before the user can enter a bearer token.
 static NSDictionary *publicAssets(void) {
     static NSDictionary *assets;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        NSString *html = [[NSString alloc] initWithBytes:page length:sizeof page encoding:NSUTF8StringEncoding];
+        html = [html stringByReplacingOccurrencesOfString:@"__UI_VERSION__" withString:uiVersion()];
         assets = @{
-            @"/": @[@"text/html; charset=utf-8", [NSData dataWithBytes:page length:sizeof page]],
+            @"/": @[@"text/html; charset=utf-8", [html dataUsingEncoding:NSUTF8StringEncoding]],
             @"/manifest.webmanifest": @[@"application/manifest+json", [NSData dataWithBytes:manifest length:sizeof manifest]],
             @"/sw.js": @[@"text/javascript", [NSData dataWithBytes:worker length:sizeof worker]],
             @"/icon-192.png": @[@"image/png", [NSData dataWithBytes:smallIcon length:sizeof smallIcon]],
@@ -228,7 +250,9 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
 
 - (void)publish {
     @synchronized (_streams) { if (!_streams.count) return; }
-    NSDictionary *snapshot = [_music query:@"events" value:0] ?: @{@"error":@"Music unavailable"};
+    NSMutableDictionary *snapshot = [[_music query:@"events" value:0] mutableCopy];
+    if (!snapshot) snapshot = [@{@"error":@"Music unavailable"} mutableCopy];
+    snapshot[@"uiVersion"] = uiVersion();
     NSMutableData *frame = [utf8(@"data: ") mutableCopy];
     [frame appendData:json(snapshot)];
     [frame appendBytes:"\n" length:1];

@@ -280,6 +280,15 @@ curl -N http://127.0.0.1:8888/events
 The web player reads the stream with `fetch` so it can supply the bearer
 header. It reconnects automatically if the connection drops.
 
+Each snapshot includes `uiVersion`, a fingerprint of the embedded page,
+service worker, manifest, and icons. If it differs from the open page’s
+version, a **Refresh** button appears beside the playback status. Click it
+to load the updated player. Music keeps playing on the Mac. If authentication
+is enabled, enter your token again after refreshing.
+
+This works with uncommitted changes as soon as you rebuild and restart
+the server. Restarting with unchanged web files leaves the button hidden.
+
 ### Track details
 
 Playback responses include the Music player `state`, elapsed `position`, and
