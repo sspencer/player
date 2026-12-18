@@ -212,7 +212,8 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
         _info = @{@"version":PLAYER_VERSION, @"bind":settings.bind, @"port":@(settings.port),
                   @"pid":@(getpid()), @"hostname":NSProcessInfo.processInfo.hostName,
                   @"started_at":timestamp(NSDate.date),
-                  @"endpoints":@[@"/info", @"/now", @"/events", @"/artwork", @"/album", @"/play", @"/pause",
+                  @"endpoints":@[@"/info", @"/now", @"/events", @"/artwork", @"/album",
+                      @"/playlists", @"/playlist/play", @"/play", @"/pause",
                       @"/resume", @"/toggle", @"/next", @"/previous", @"/seek", @"/shuffle",
                       @"/repeat", @"/volume", @"/volume/up", @"/volume/down", @"/volume/set", @"/mute"]};
     }
@@ -283,7 +284,11 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
         return image ? respond(fd, 200, type, image) : fail(fd, 404, @"no artwork");
     }
     NSInteger value = 0;
-    if ([path hasPrefix:@"/volume/"]) {
+    if ([path isEqual:@"/playlist/play"]) {
+        if (![request.query hasPrefix:@"id="]) return fail(fd, 400, @"missing playlist id");
+        value = number([request.query substringFromIndex:3], 10);
+        if (value <= 0 || value > INT32_MAX) return fail(fd, 400, @"invalid playlist id");
+    } else if ([path hasPrefix:@"/volume/"]) {
         value = volumeAmount(request.query, [path isEqual:@"/volume/set"]);
         if (value < 0) return fail(fd, 400, @"invalid volume amount");
     } else if ([path isEqual:@"/seek"]) {
@@ -294,6 +299,7 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     NSString *action = [path substringFromIndex:1];
     NSDictionary *body = [_music query:action value:value];
     int status = body ? 200 : 500;
+    if ([action isEqual:@"playlist/play"] && body[@"error"]) status = 400;
     if ([action isEqual:@"info"]) {
         NSMutableDictionary *info = _info.mutableCopy;
         info[@"uptime_seconds"] = @((NSInteger)(NSProcessInfo.processInfo.systemUptime-_started));
@@ -304,7 +310,7 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     } else {
         if (!body) body = [action hasPrefix:@"volume"] || [action isEqual:@"mute"]
             ? @{@"error":@"volume command failed"} : @{@"error":@"Music command failed", @"track":NSNull.null};
-        if (![action isEqual:@"album"] && ![action isEqual:@"now"] && ![action isEqual:@"volume"]) [self refresh];
+        if (![@[@"playlists", @"album", @"now", @"volume"] containsObject:action]) [self refresh];
     }
     return respond(fd, status, @"application/json", json(body));
 }

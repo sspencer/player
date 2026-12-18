@@ -89,6 +89,17 @@ These previews are labeled **Playlist order** because manually queued songs
 can take precedence. Repeat One shows the current song again. The section stays
 hidden when no preview is available.
 
+### Playlists
+
+Choose **Playlists** beside the playback status to browse the Mac’s Music
+library. Type part of a name to filter the list. Each row shows the duration
+when available and identifies Smart Playlists. Select a row to start playback
+on the Mac, or press **Esc** to close the list.
+
+Opening the browser launches Music if necessary and refreshes the list.
+It includes visible user playlists and Smart Playlists, excluding folders
+and special library views.
+
 ### Turntable
 
 Choose a graphite, walnut, or brushed silver base. Marbled and solid colored
@@ -244,6 +255,8 @@ commands that change playback or volume.
 | `/artwork` | Get the current cover, or HTTP 404 if unavailable | JPEG, PNG, GIF, or WebP |
 | `/album` | Read the current album’s track list | Album JSON |
 | `/info` | Get server details, Music state, and the current track | JSON |
+| `/playlists` | List the Mac’s Music playlists | Playlists JSON |
+| `/playlist/play?id=42` | Start a playlist by numeric ID | Selected playlist ID and name |
 | `/play` | Start or resume playback | Playback JSON |
 | `/pause` | Pause playback | Playback JSON |
 | `/resume` | Resume only if paused | Playback JSON |
@@ -272,6 +285,18 @@ The result stays between 0 and 100. `/volume/set` requires an integer
 
 All volume endpoints, including `/mute`, return the Mac's current output level and mute status
 after any changes. For example, a response might be `{"volume":42,"muted":false}`.
+
+### Playlist commands
+
+`/playlists` returns a `playlists` array. Each entry includes `id`, `name`,
+`smart`, and `duration` in seconds. Use the ID from a fresh listing, since
+names can repeat and Music’s numeric IDs can change between sessions.
+Invalid, missing, and empty playlists return HTTP 400 when selected.
+
+```sh
+curl http://127.0.0.1:8888/playlists
+curl -X POST 'http://127.0.0.1:8888/playlist/play?id=42'
+```
 
 ### Live updates
 

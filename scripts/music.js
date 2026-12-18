@@ -82,6 +82,27 @@ function run(argv) {
   try {
     running = m.running();
   } catch (e) {}
+  if (action === "playlists" || action === "playlist/play") {
+    if (!running) m.launch();
+    function isPlaylist(p) {
+      return p.class === "userPlaylist" && p.specialKind === "none" && p.visible !== false;
+    }
+    if (action === "playlists") {
+      // One bulk read, without fetching any tracks or artwork.
+      var lists = m.userPlaylists.properties().filter(isPlaylist).map(function(p) {
+        return {id:p.id, name:p.name, smart:!!p.smart, duration:p.duration};
+      });
+      return JSON.stringify({playlists:lists});
+    }
+    var selected = m.userPlaylists.byId(Number(argv[1]));
+    var details;
+    try { details = selected.properties(); } catch (e) {}
+    if (!details || !isPlaylist(details) || details.id !== Number(argv[1]))
+      return JSON.stringify({error:"Playlist no longer available"});
+    if (!selected.tracks.length) return JSON.stringify({error:"Playlist is empty"});
+    m.play(selected);
+    return JSON.stringify({id:details.id, name:details.name});
+  }
   // Fetch the listing only when the listener turns the sleeve over.
   if (action === "album") {
     var listing = {album: "", tracks: [], source: ""};

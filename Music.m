@@ -82,7 +82,7 @@ static uint64_t fingerprint(NSData *data) {
 
 - (NSDictionary *)query:(NSString *)action value:(NSInteger)value {
     NSData *data;
-    if ([@[@"events", @"album", @"info", @"now", @"volume"] containsObject:action]) {
+    if ([@[@"events", @"album", @"playlists", @"info", @"now", @"volume"] containsObject:action]) {
         data = [self run:action value:value];
     } else {
         // Keep read-modify-write operations like volume changes in order.

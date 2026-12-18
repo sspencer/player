@@ -5,7 +5,7 @@
 - [x] Show the next song when Music exposes the queue or playlist order.
 - [ ] Browse recently played tracks and replay a favorite.
 - [ ] Mark a song as a favorite from the remote.
-- [ ] Browse and start playlists on the Mac.
+- [x] Browse and start playlists on the Mac.
 - [ ] Set a sleep timer with an optional volume fade.
 - [ ] Select AirPlay speakers and destinations.
 - [ ] Search the Music library and play a result.

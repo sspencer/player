@@ -18,6 +18,8 @@ static NSData *bytes(NSString *s) {
 - (NSData *)run:(NSString *)action value:(NSInteger)value {
     self.calls++;
     if (_fail) return nil;
+    if ([action isEqual:@"playlist/play"] && value == 99)
+        return bytes(@"{\"error\":\"Playlist is empty\"}");
     if ([action isEqual:@"artwork"]) return bytes(_cover);
     return [NSJSONSerialization dataWithJSONObject:@{@"action":action, @"value":@(value)}
                                            options:0 error:nil];
@@ -119,7 +121,7 @@ static void testAuth(void) {
         assert([response containsString:@"401 Unauthorized"] && [response containsString:@"WWW-Authenticate: Bearer"]);
         assert(![response containsString:@"Secret"]);
     }
-    for (NSString *target in @[@"/events", @"/album", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5"])
+    for (NSString *target in @[@"/events", @"/album", @"/playlists", @"/playlist/play?id=42", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5"])
         assert([get(s, target) containsString:@"401 Unauthorized"]);
     assert([exchange(s, @"GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\n") containsString:@"400 Bad Request"]);
     assert([exchange(s, @"GET /play HTTP/1.1\r\nSec-Fetch-Site: same-site\r\n\r\n") containsString:@"403 Forbidden"]);
@@ -134,10 +136,11 @@ static void testCommands(void) {
     FakeMusic *music = [FakeMusic new];
     Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
     NSDictionary *info = body(get(s, @"/info"))[@"server"];
-    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 19);
+    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 21);
     for (NSString *path in info[@"endpoints"]) {
         if ([path isEqual:@"/events"] || [path isEqual:@"/artwork"]) continue;
-        NSString *query = [path isEqual:@"/seek"] ? @"?position=42" :
+        NSString *query = [path isEqual:@"/playlist/play"] ? @"?id=42" :
+                          [path isEqual:@"/seek"] ? @"?position=42" :
                           [path isEqual:@"/volume/set"] ? @"?amount=42" : @"";
         NSDictionary *result = body(get(s, [path stringByAppendingString:query]));
         assert([result[@"action"] isEqual:[path substringFromIndex:1]]);
@@ -146,9 +149,14 @@ static void testCommands(void) {
     }
     assert([body(get(s, @"/volume/set?amount=0"))[@"value"] isEqual:@0]);
     assert([body(get(s, @"/volume/up?x=y&amount=100"))[@"value"] isEqual:@100]);
+    NSDictionary *start = body(exchange(s, @"POST /playlist/play?id=51305 HTTP/1.1\r\n\r\n"));
+    assert([start[@"action"] isEqual:@"playlist/play"] && [start[@"value"] isEqual:@51305]);
+    assert([get(s, @"/playlist/play?id=99") containsString:@"400 Bad Request"]);
     NSUInteger calls = music.calls;
     for (NSString *bad in @[@"/volume/set", @"/volume/up?amount=0", @"/volume/down?amount=101",
         @"/volume/set?amount=1&amount=2", @"/volume/up?amount=", @"/volume/set?amount=1.2",
+        @"/playlist/play", @"/playlist/play?id=0", @"/playlist/play?id=-1", @"/playlist/play?id=1&id=2",
+        @"/playlist/play?id=2147483648", @"/playlist/play?id=song",
         @"/seek", @"/seek?position=-1", @"/seek?position=123456789"])
         assert([get(s, bad) containsString:@"400 Bad Request"]);
     assert([get(s, @"/missing") containsString:@"404 Not Found"]);

@@ -73,6 +73,22 @@ main{display:grid;grid-template-columns:47% 41%;justify-content:space-between;al
 #refresh{display:flex;align-items:center;gap:6px;font-weight:650;padding:0 11px;width:auto;height:32px;border-radius:20px;background:var(--accent);color:#211e24;font-size:13px;white-space:nowrap}
 #refresh:hover{filter:brightness(1.1)}
 #refresh svg{width:16px;height:16px}
+#browse{margin-left:auto;width:auto;height:34px;display:flex;gap:7px;padding:0 12px;font-size:13px;font-weight:600;border:1px solid #ffffff36;border-radius:20px;letter-spacing:normal;color:#fffaf7}
+#browse svg{width:18px;height:18px;stroke:var(--accent)}
+#playlists{width:min(460px,94vw);padding:22px;background:#211d22}
+#playlists[open]{display:flex;flex-direction:column;height:min(590px,85dvh)}
+#playlists header{position:static;padding:0}
+#playlists h2{font-size:22px}
+#playlists button{background:none;color:inherit;margin:0}
+#playlists button:hover{background:#ffffff10}
+#closePlaylists{width:36px;height:36px;padding:0;font-size:24px}
+#playlistSearch{flex:none;margin-top:12px}
+#playlistStatus{font-size:13px;margin:12px 0}
+#playlistRows{overflow:auto;overscroll-behavior:contain}
+#playlistRows button{display:flex;align-items:center;gap:14px;text-align:left;padding:13px 10px;outline-offset:-2px}
+#playlistRows svg{color:var(--accent);width:19px;height:19px}
+#playlistRows span{font-weight:600;overflow-wrap:anywhere}
+#playlistRows small{margin-left:auto;text-align:right;color:var(--quiet);white-space:nowrap}
 .meter{height:16px;display:flex;gap:3px;align-items:center}
 .meter i{background:currentColor;border-radius:4px;width:3px;height:100%;transform:scaleY(.38)}
 .meter i:nth-child(2){transform:scaleY(.9);animation-delay:-.3s!important}
@@ -371,6 +387,7 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
  </div>
  <section class="panel" aria-label="Music controls">
   <div class="caption"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="state">Connecting</span>
+   <button id="browse" aria-haspopup="dialog" aria-controls="playlists"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h8"/><path class="solid" d="m16 10 7 5-7 5z"/></svg>Playlists</button>
   </div>
   <div aria-live="polite" aria-atomic="true">
    <h1 id="title">Player</h1>
@@ -400,6 +417,12 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
  </section>
 </main>
 <div id="notice" role="status" hidden></div>
+<dialog id="playlists" aria-labelledby="playlistsTitle">
+ <header><h2 id="playlistsTitle">Playlists</h2><button id="closePlaylists" aria-label="Close playlists">×</button></header>
+ <input type="search" id="playlistSearch" placeholder="Search playlists" aria-label="Search playlists" autocomplete="off" autofocus>
+ <p id="playlistStatus" role="status"></p>
+ <div id="playlistRows"></div>
+</dialog>
 <dialog id="looks" aria-labelledby="looksTitle">
  <form method="dialog"><h2 id="looksTitle">Deck finishes</h2><div id="choices"></div><button>Done</button></form>
 </dialog>
@@ -470,6 +493,79 @@ $('finish').onclick=()=>{
   }
   $('looks').showModal();
 };
+
+const playlists=$('playlists'), search=$('playlistSearch'), rows=$('playlistRows');
+let playlistRequest;
+function filterPlaylists() {
+  const query=search.value.trim().toLocaleLowerCase();
+  let count=0;
+  for(const row of rows.children) {
+    row.hidden=!row.name.toLocaleLowerCase().includes(query);
+    if(!row.hidden) count++;
+  }
+  rows.scrollTop=0;
+  put('playlistStatus',count ? count+(count===1?' playlist':' playlists')+' · Select to play on the Mac'
+    : rows.childElementCount?'No matching playlists':'No playlists in Music');
+}
+function playlistRow(list) {
+  const row=document.createElement('button'), name=document.createElement('span'), info=document.createElement('small');
+  row.name=name.textContent=list.name;
+  row.setAttribute('aria-label','Play '+list.name);
+  row.innerHTML='<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><use href="#play"/></svg>';
+  const minutes=Math.ceil(list.duration/60);
+  const duration=minutes>=60?Math.floor(minutes/60)+'h '+minutes%60+'m':minutes+' min';
+  info.textContent=[list.smart?'Smart':'',minutes>0?duration:''].filter(Boolean).join(' · ');
+  row.append(name,info);
+  row.onclick=()=>startPlaylist(list);
+  return row;
+}
+$('closePlaylists').onclick=()=>playlists.close();
+playlists.onclose=()=>playlistRequest?.abort();
+search.oninput=filterPlaylists;
+$('browse').onclick=async()=>{
+  const controller=playlistRequest=new AbortController();
+  rows.replaceChildren();
+  search.value='';
+  search.disabled=true;
+  put('playlistStatus','Loading playlists…');
+  playlists.showModal();
+  try {
+    const response=await request('/playlists','GET',controller.signal);
+    if(response.status===401) { playlists.close(); askForToken(); return; }
+    if(!response.ok) throw Error();
+    const lists=(await response.json()).playlists;
+    if(controller.signal.aborted) return;
+    lists.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+    rows.replaceChildren(...lists.map(playlistRow));
+    filterPlaylists();
+    search.disabled=false;
+    search.focus();
+  } catch {
+    if(!controller.signal.aborted) put('playlistStatus','Couldn’t load playlists. Reopen to try again.');
+  }
+};
+async function startPlaylist(list) {
+  if($('browse').disabled) return;
+  $('browse').disabled=search.disabled=true;
+  for(const row of rows.children) row.disabled=true;
+  put('playlistStatus','Starting '+list.name+'…');
+  try {
+    const response=await request('/playlist/play?id='+list.id,'POST');
+    if(response.status===401) { playlists.close(); askForToken(); return; }
+    const result=await response.json();
+    if(!response.ok) {
+      put('playlistStatus',result.error || 'Couldn’t play this playlist.');
+      return;
+    }
+    playlists.close();
+    notice('Playing '+result.name);
+  } catch {
+    put('playlistStatus','Couldn’t reach the player. Try again.');
+  } finally {
+    $('browse').disabled=search.disabled=false;
+    for(const row of rows.children) row.disabled=false;
+  }
+}
 
 // Distort the veins once. The spinning layer blends with the album color.
 function marble() {
@@ -1001,7 +1097,7 @@ document.onfullscreenchange=()=>{
   icon($('expand'),document.fullscreenElement?'closeFull':'openFull');
 };
 document.addEventListener('keydown',e=>{
-  if(login.open || $('looks').open) return;
+  if(login.open || playlists.open || $('looks').open) return;
   if(e.key==='Escape' && !$('listing').inert) { flip(false);return; }
   if(e.target.closest('#listing') || e.target.matches('input,button') || e.altKey || e.metaKey || e.ctrlKey) return;
   const action={Space:'toggle',ArrowRight:'next',ArrowLeft:'previous',KeyM:'mute'}[e.code];
