@@ -83,7 +83,7 @@ static const char *ARTWORK_SCRIPT =
     "function identity(p){return JSON.stringify([p.persistentID||p.id,p.name,p.artist,p.album]);}"
     "var p=m.currentTrack.properties();"
     "ObjC.import('AppKit');"
-    "var data=null;"
+    "var data=null,trusted=false;"
     // Apple Music streams have no scriptable artwork; Now Playing has the cover URL Music uses.
     "try{"
     "$.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/MediaRemote.framework').load;"
@@ -93,16 +93,22 @@ static const char *ARTWORK_SCRIPT =
     "if(get('Title')===p.name&&get('Artist')===p.artist&&url.scheme.js==='https'&&"
     "url.host.js.endsWith('.mzstatic.com'))"
     "data=$.NSURLConnection.sendSynchronousRequestReturningResponseError("
-    "$.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(url,0,5),null,null);"
+    "$.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(url,0,2),null,null);"
+    "trusted=!!(data&&data.length);"
     "}catch(e){}"
-    "if(!data||!data.length)try{"
+    // A stream's own artwork can be the previous song's; let the page retry until Now Playing catches up.
+    "if(!trusted){"
+    "if(p.class==='urlTrack')return;"
+    "try{"
     "var src='tell application \"Music\" to return raw data of artwork 1 of current track';"
     "data=$.NSAppleScript.alloc.initWithSource(src).executeAndReturnError(null).data;"
     "}catch(e){return;}"
+    "}"
     "if(!data.length||identity(p)!==identity(m.currentTrack.properties()))return;"
     "var id=p.persistentID||p.id||'';"
     // Album only: the artist varies per track on compilations and features.
-    "var album=JSON.stringify([p.album||p.name]);"
+    // Empty for Now Playing covers: the title match already proves they are current.
+    "var album=trusted?'':JSON.stringify([p.album||p.name]);"
     "var header=id+'\\n'+album+'\\n';"
     "var out=$.NSFileHandle.fileHandleWithStandardOutput;"
     "out.writeData($(header).dataUsingEncoding($.NSUTF8StringEncoding));"
@@ -804,15 +810,17 @@ static int send_artwork(int fd, const char *query) {
     const char *type = NULL;
     char *id_end = data ? memchr(data, '\n', length) : NULL;
     char *album_end = id_end ? memchr(id_end + 1, '\n', (data + length) - (id_end + 1)) : NULL;
-    if (album_end && album_end > id_end + 1) {
+    if (album_end) {
         *id_end = '\0';
         const char *bytes = album_end + 1;
         size_t size = (data + length) - bytes;
         bool matches = !query || (strncmp(query, "id=", 3) == 0 && !strcmp(query + 3, data));
         if (matches) type = image_type((const unsigned char *)bytes, size);
         if (type) {
+            // An empty album line marks a cover already matched to this song.
+            bool trusted = album_end == id_end + 1;
             uint64_t album = fingerprint(id_end + 1, album_end - (id_end + 1));
-            if (accept_cover(&last, fingerprint(bytes, size), album))
+            if (trusted || accept_cover(&last, fingerprint(bytes, size), album))
                 send_response(fd, 200, "OK", type, bytes, size);
             else type = NULL;
         }

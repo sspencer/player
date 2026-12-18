@@ -53,12 +53,14 @@ cover arrives. It retries a few times if the cover is missing or unreadable.
 
 Apple Music streams (stations, radio, catalog songs) don't expose artwork to
 scripting, so the server reads the cover URL from macOS Now Playing and
-downloads it from Apple's image server, the same one Music uses. Library songs
-use Music's own artwork. No third-party artwork service is involved.
+downloads it from Apple's image server, the same one Music uses. Songs
+without an Apple Music cover use Music's own artwork. No third-party artwork
+service is involved.
 
-Music sometimes returns the previous album's image for a new song. The
-server compares image fingerprints and rejects an unchanged cover when the
-album changes.
+Music sometimes returns the previous album's image for a new song. For
+Music's own artwork, the server compares image fingerprints and rejects an
+unchanged cover when the album changes. A stream never uses Music's own
+artwork; the page waits for Now Playing to catch up instead.
 
 ## Configuration
 
