@@ -833,9 +833,9 @@ function showVolume(value) {
   put('percent',value+'%');
 }
 function showNext(next) {
-  $('upcoming').hidden=!current.track || current.state==='stopped';
+  $('upcoming').hidden=!next?.name?.trim() || !current.track || current.state==='stopped';
   put('nextTitle',next?.name || '');
-  put('nextArtist',next ? (next.artist ? ' by '+next.artist : '') : 'Next song unavailable');
+  put('nextArtist',next?.artist ? ' by '+next.artist : '');
   put('nextSource',next?.source==='playlist'?'· Playlist order':next?.source==='repeat'?'· Repeat one':'');
   $('nextLine').title=$('nextLine').textContent;
 }

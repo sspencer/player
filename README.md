@@ -86,9 +86,8 @@ Music exposes only the current song, the player can use the following
 entry in an unshuffled playlist if it is enabled and the current position
 can be verified.
 These previews are labeled **Playlist order** because manually queued songs
-can take precedence. Repeat One shows the current song again. For radio,
-shuffle, and other sources without a reliable preview, the player shows
-“Next song unavailable.”
+can take precedence. Repeat One shows the current song again. The section stays
+hidden when no preview is available.
 
 ### Turntable
 
