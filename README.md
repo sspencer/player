@@ -50,7 +50,11 @@ The page uses the current album cover to color the background and controls.
 When the song changes, it keeps the previous cover briefly while checking for
 a new one, then falls back to a locally drawn sunset and matching colors if no
 cover arrives. It retries a few times if the cover is missing or unreadable.
-No external artwork service is involved.
+
+Apple Music streams (stations, radio, catalog songs) don't expose artwork to
+scripting, so the server reads the cover URL from macOS Now Playing and
+downloads it from Apple's image server, the same one Music uses. Library songs
+use Music's own artwork. No third-party artwork service is involved.
 
 Music sometimes returns the previous album's image for a new song. The
 server compares image fingerprints and rejects an unchanged cover when the
