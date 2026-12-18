@@ -1,15 +1,12 @@
-CC ?= cc
-CFLAGS ?= -Wall -Wextra -Werror -O2 -std=c23
+.PHONY: player test clean
 
-player: player.c index.html
-	$(CC) $(CFLAGS) -o player player.c
+player:
+	cargo build --release --locked
+	cp target/release/player ./player
 
-test: player.c index.html
-	$(CC) $(CFLAGS) -DPLAYER_TEST -o player_test player.c
-	./player_test
-	rm -f player_test
+test:
+	cargo test --locked
 
 clean:
-	rm -f player player_test
-
-.PHONY: test clean
+	cargo clean
+	rm -f player

@@ -22,10 +22,11 @@ and controls.
 
 ## Quick start
 
-You'll need macOS with the Music app, `make`, and a C23 compiler (Xcode 16.3
-Command Line Tools or newer). `player.c` embeds `index.html` directly with
-`#embed`, so no extra build tools are needed. At runtime, `player` uses the
-system's `/usr/bin/osascript`.
+This branch implements the server in Rust. You'll need macOS with Music,
+the Command Line Tools, and Rust with Cargo (tested with Rust 1.100.1).
+Cargo downloads the dependencies on the first build. The executable embeds
+the web page and automation scripts using `include_bytes!` and `include_str!`.
+It runs the scripts with the system's `/usr/bin/osascript`.
 
 Build and start the server from the repository root.
 
@@ -236,6 +237,16 @@ opening the app.
 
 ## Development
 
+The Makefile runs `cargo build --release --locked` and copies the executable
+from `target/release/player` to the repository root. You can also run
+`cargo run --release -- --bind 127.0.0.1` directly.
+
+The server uses 16 request workers and one shared event thread. Playback and
+volume changes run in order under a lock. Artwork uses a separate lock so a
+cover download can run alongside a playback command. The four direct crates
+are `httparse` for request parsing, `serde_json` for JSON, `subtle` for token
+comparison, and `time` for UTC timestamps.
+
 Run `make test` to check configuration, authentication, HTTP routing, SSE,
 seeking, and volume handling. Rebuild with `make` after editing `index.html`.
 The tests use stand-ins for macOS automation, so they leave playback and
@@ -253,6 +264,7 @@ Each version serves the same web page.
 | --- | --- | ---: | ---: | ---: | ---: |
 | C | [`master`](https://github.com/sspencer/player/tree/master) | 1 | 1,537 | 85 KB | ~0.2 s |
 | Go | [`go`](https://github.com/sspencer/player/tree/go) | 7 | 1,962 | 9.8 MB | 0.75 s |
+| Rust | `rust` | 10 | 1,245 | 753 KiB | 3.20 s |
 | Swift | [`swift`](https://github.com/sspencer/player/tree/swift) | 8 | 2,078 | 310 KB + bundle | ~24 s cold, ~4 s incremental |
 | Zig | [`zig`](https://github.com/sspencer/player/tree/zig) | 7 | 977 | 231 KiB | 1.81 s |
 
@@ -262,7 +274,9 @@ includes 749 lines of Zig and 228 lines of JavaScript and AppleScript.
 
 These are individual builds on the Mac mini. Cache state and optimization
 settings varied, so timings are approximate. Go used `go build` and Zig
-used `ReleaseSmall`. Swift needs a resource bundle beside the executable.
+used `ReleaseSmall`. Rust used the default release profile after `cargo clean`
+with crates already downloaded. Its count includes `Cargo.toml` and excludes
+the generated lockfile. Swift needs a resource bundle beside the executable.
 The other versions ship as a single file.
 
 ### Implementation details
@@ -271,10 +285,11 @@ The other versions ship as a single file.
 | --- | --- | --- | --- |
 | C | C23 `#embed` | Single-threaded `poll` | Custom assertions with `-DPLAYER_TEST` |
 | Go | `//go:embed index.html` | Concurrent `net/http` handlers | `go test -race -v ./...` (1.36 s) |
+| Rust | `include_bytes!` | Fixed worker pool and shared event thread | `cargo test --locked` |
 | Swift | Swift Package Manager `.copy` and `Bundle.module` | Single-threaded `poll` | Swift Testing with Command Line Tools framework flags |
 | Zig | `@embedFile` | Single-threaded `poll` | `zig test player.zig -lc` |
 
 The difference in request handling is easiest to notice when artwork loads
-slowly. Go can handle playback controls while the cover downloads. The
+slowly. Go and Rust can handle playback controls while the cover downloads. The
 single-threaded servers finish the artwork request before handling another
 command.
