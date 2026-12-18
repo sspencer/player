@@ -71,9 +71,11 @@ volume. The buttons control playback, skipping, shuffle, repeat, mute, and
 full screen where supported. With focus outside the controls, press **Space**
 to play or pause, **←** or **→** to skip, and **M** to mute or unmute.
 
-Choose **Vinyl** or **Cassette** at the top of the page to switch decks
-without interrupting playback. Tap the palette beside the switch to customize
-the active deck. Each browser remembers your deck and its finishes.
+Choose **Vinyl**, **Cassette**, or **Artwork** at the top of the page without
+interrupting playback. Artwork shows a still cover and keeps the timeline
+running. Tap the cover to see the track list instantly. In Vinyl and Cassette
+modes, tap the palette to customize the deck. Each browser remembers your
+display mode and finishes.
 
 ### Turntable
 
