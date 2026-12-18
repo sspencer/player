@@ -41,6 +41,14 @@ static void handle_signal(int sig) {
     g_stop = 1;
 }
 
+static const char *VOLUME_SCRIPT =
+    "on run argv\n"
+    "set settingsRecord to get volume settings\n"
+    "set levelValue to (output volume of settingsRecord) as integer\n"
+    "set mutedValue to (output muted of settingsRecord) as boolean\n"
+    "return \"{\\\"volume\\\":\" & (levelValue as text) & \",\\\"muted\\\":\" & (mutedValue as text) & \"}\"\n"
+    "end run";
+
 static const char *MUSIC_JXA_SCRIPT =
     "function run(argv){"
     "var action=argv&&argv.length>0?argv[0]:'info';"
@@ -294,7 +302,11 @@ static int resolve_settings(int argc, char **argv, const char *config_path, serv
 }
 
 typedef int (*music_runner_fn)(const char *script);
-typedef int (*music_query_fn)(const char *action, char **out_json);
+typedef int (*query_fn_t)(const char *action, int amount, char **out_json);
+
+static bool is_volume_action(const char *action) {
+    return strncmp(action, "volume", 6) == 0;
+}
 
 #ifndef PLAYER_TEST
 static int run_osascript(const char *script) {
@@ -310,7 +322,7 @@ static int run_osascript(const char *script) {
     return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
 }
 
-static int run_music_query(const char *action, char **out_json) {
+static int run_query(const char *action, int amount, char **out_json) {
     *out_json = NULL;
     int pipefd[2];
     if (pipe(pipefd) != 0) {
@@ -328,7 +340,12 @@ static int run_music_query(const char *action, char **out_json) {
     posix_spawn_file_actions_addclose(&actions, pipefd[1]);
 
     pid_t pid;
-    char *argv[] = {"osascript", "-l", "JavaScript", "-e", (char *)MUSIC_JXA_SCRIPT, "--", (char *)action, NULL};
+    bool volume = is_volume_action(action);
+    char value[16];
+    snprintf(value, sizeof(value), "%d", amount);
+    char *argv[] = {"osascript", "-l", volume ? "AppleScript" : "JavaScript", "-e",
+                    (char *)(volume ? VOLUME_SCRIPT : MUSIC_JXA_SCRIPT), "--",
+                    (char *)action, value, NULL};
     int spawn_rc = posix_spawn(&pid, "/usr/bin/osascript", &actions, NULL, argv, environ);
     posix_spawn_file_actions_destroy(&actions);
     close(pipefd[1]);
@@ -462,6 +479,7 @@ static const char *const actions[] = {
     "toggle",
     "shuffle",
     "repeat",
+    "volume",
     "volume/up", "volume/down",
 };
 
@@ -502,7 +520,7 @@ static int format_info_prefix(char *prefix, size_t size, const server_info_t *sr
 }
 
 static int handle_json_action(int fd, const server_info_t *srv,
-                              music_query_fn query_fn, const char *action) {
+                              query_fn_t query_fn, const char *action, int amount) {
     bool info = strcmp(action, "info") == 0;
     char prefix[1024] = "{";
     int plen = info ? format_info_prefix(prefix, sizeof(prefix), srv) : 1;
@@ -511,16 +529,17 @@ static int handle_json_action(int fd, const server_info_t *srv,
         return 500;
     }
 
-    char *music_json = NULL;
+    char *json = NULL;
     int code = 200;
     const char *reason = "OK";
     const char *tail = !info
         ? "\"error\":\"Music command failed\",\"track\":null}\n"
         : "\"music\":{\"running\":false,\"error\":\"failed to query Music app\"},\"track\":null}\n";
+    if (is_volume_action(action)) tail = "\"error\":\"volume command failed\"}\n";
     char *trimmed = NULL;
 
-    if (query_fn(action, &music_json) == 0 && music_json != NULL) {
-        trimmed = trim(music_json);
+    if (query_fn(action, amount, &json) == 0 && json != NULL) {
+        trimmed = trim(json);
         size_t tlen = strlen(trimmed);
         if (tlen >= 2 && trimmed[0] == '{' && trimmed[tlen - 1] == '}') {
             tail = trimmed + 1;
@@ -538,7 +557,7 @@ static int handle_json_action(int fd, const server_info_t *srv,
     size_t total = (size_t)plen + tail_len + (need_nl ? 1 : 0);
     char *body = malloc(total + 1);
     if (!body) {
-        free(music_json);
+        free(json);
         send_text(fd, 500, "Internal Server Error", "out of memory\n");
         return 500;
     }
@@ -552,7 +571,7 @@ static int handle_json_action(int fd, const server_info_t *srv,
 
     send_response(fd, code, reason, "application/json", body, total);
     free(body);
-    free(music_json);
+    free(json);
     return code;
 }
 
@@ -642,7 +661,7 @@ static int read_request(int fd, char *buf, size_t capacity, const char *token) {
 }
 
 static void handle_client(int fd, const char *client_ip, const server_info_t *srv,
-                          music_runner_fn runner, music_query_fn query_fn) {
+                          music_runner_fn runner, query_fn_t query_fn) {
     struct timeval tv = {.tv_sec = 5, .tv_usec = 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -709,7 +728,7 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
         return;
     }
 
-    status = handle_json_action(fd, srv, query_fn, action);
+    status = handle_json_action(fd, srv, query_fn, action, 0);
     log_request(client_ip, method, path, status);
 }
 
@@ -786,7 +805,7 @@ int main(int argc, char **argv) {
         }
         char client_ip[INET_ADDRSTRLEN] = "-";
         inet_ntop(AF_INET, &client_addr.sin_addr, client_ip, sizeof(client_ip));
-        handle_client(client, client_ip, &srv_info, run_osascript, run_music_query);
+        handle_client(client, client_ip, &srv_info, run_osascript, run_query);
         close(client);
     }
 
@@ -798,6 +817,7 @@ int main(int argc, char **argv) {
 
 static char g_last_script[256];
 static char g_last_action[32];
+static int g_last_amount;
 static int g_runner_rc = 0;
 static const char *g_fake_info = NULL;
 static int g_info_rc = 0;
@@ -807,7 +827,8 @@ static int fake_runner(const char *script) {
     return g_runner_rc;
 }
 
-static int fake_query(const char *action, char **out_json) {
+static int fake_query(const char *action, int amount, char **out_json) {
+    g_last_amount = amount;
     snprintf(g_last_action, sizeof(g_last_action), "%s", action);
     if (g_info_rc != 0 || !g_fake_info) {
         *out_json = NULL;
@@ -995,6 +1016,8 @@ int main(void) {
     check_action("shuffle", "{\"shuffle\":true}\n");
 
     check_action("repeat", "{\"repeat\":\"one\"}\n");
+
+    check_action("volume", "{\"volume\":42,\"muted\":false}\n");
 
     /* HTTP routing */
     char resp[2048];
