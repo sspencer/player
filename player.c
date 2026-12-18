@@ -82,20 +82,16 @@ static const char *ARTWORK_SCRIPT =
     "if(!m.running())return;"
     "function identity(p){return JSON.stringify([p.persistentID||p.id,p.name,p.artist,p.album]);}"
     "var p=m.currentTrack.properties();"
-    "var radio=false;"
-    "if(p.class==='urlTrack'){"
-    "    try{radio=!m.currentPlaylist.id();}catch(e){radio=true;}"
-    "}"
     "ObjC.import('AppKit');"
     "var src='tell application \"Music\" to return raw data of artwork 1 of current track';"
     "var data=$.NSAppleScript.alloc.initWithSource(src).executeAndReturnError(null).data;"
-    "if(identity(p)!==identity(m.currentTrack.properties()))return;"
+    "if(!data.length||identity(p)!==identity(m.currentTrack.properties()))return;"
     "var id=p.persistentID||p.id||'';"
     "var album=JSON.stringify([p.albumArtist||p.artist,p.album||p.name]);"
-    "var header=id+'\\n'+(radio?'R':'T')+album+'\\n';"
+    "var header=id+'\\n'+album+'\\n';"
     "var out=$.NSFileHandle.fileHandleWithStandardOutput;"
     "out.writeData($(header).dataUsingEncoding($.NSUTF8StringEncoding));"
-    "if(data.length)out.writeData(data);"
+    "out.writeData(data);"
     "}";
 
 static const char *MUSIC_JXA_SCRIPT =
@@ -761,13 +757,10 @@ static const char *image_type(const unsigned char *data, size_t len) {
     return NULL;
 }
 
-// Music can keep returning the last cover on a radio station, even after
-// currentTrack and its artwork's parent both point to a different album.
+// Music can keep returning the last cover after currentTrack changes to a new album.
 typedef struct {
     uint64_t image;
     uint64_t album;
-    uint64_t seen_album;
-    bool verified;
 } cover_t;
 
 static uint64_t fingerprint(const char *bytes, size_t n) {
@@ -779,19 +772,10 @@ static uint64_t fingerprint(const char *bytes, size_t n) {
     return hash;
 }
 
-static bool accept_cover(cover_t *last, uint64_t image, uint64_t album, bool radio) {
-    if (last->image == image && last->album) {
-        last->seen_album = album;
-        // A retry must not turn a rejected image into a valid one.
-        if (last->verified) return last->album == album;
-        if (radio) return false;
-    }
-    // On a radio stream, if an intervening album never got new bytes,
-    // wait for the bytes to change during this album before trusting them.
-    bool verified = !radio || last->album == 0 ||
-        last->seen_album == album || last->seen_album == last->album;
-    *last = (cover_t){image, album, album, verified};
-    return verified;
+static bool accept_cover(cover_t *last, uint64_t image, uint64_t album) {
+    if (last->image == image && last->album) return last->album == album;
+    *last = (cover_t){image, album};
+    return true;
 }
 
 static int send_artwork(int fd, const char *query) {
@@ -805,21 +789,17 @@ static int send_artwork(int fd, const char *query) {
     const char *type = NULL;
     char *id_end = data ? memchr(data, '\n', length) : NULL;
     char *album_end = id_end ? memchr(id_end + 1, '\n', (data + length) - (id_end + 1)) : NULL;
-    if (album_end && album_end > id_end + 2) {
+    if (album_end && album_end > id_end + 1) {
         *id_end = '\0';
         const char *bytes = album_end + 1;
         size_t size = (data + length) - bytes;
         bool matches = !query || (strncmp(query, "id=", 3) == 0 && !strcmp(query + 3, data));
-        if (matches) {
-            uint64_t album = fingerprint(id_end + 2, album_end - (id_end + 2));
-            type = image_type((const unsigned char *)bytes, size);
-            if (type) {
-                if (accept_cover(&last, fingerprint(bytes, size), album, id_end[1] == 'R'))
-                    send_response(fd, 200, "OK", type, bytes, size);
-                else type = NULL;
-            } else {
-                last.seen_album = album;
-            }
+        if (matches) type = image_type((const unsigned char *)bytes, size);
+        if (type) {
+            uint64_t album = fingerprint(id_end + 1, album_end - (id_end + 1));
+            if (accept_cover(&last, fingerprint(bytes, size), album))
+                send_response(fd, 200, "OK", type, bytes, size);
+            else type = NULL;
         }
     }
     if (!type) send_text(fd, 404, "Not Found", "no artwork\n");
@@ -1242,29 +1222,14 @@ static void check_action(const char *action, const char *json) {
 
 static void test_browser(void) {
     cover_t last = {0};
-    assert(accept_cover(&last, 100, 1, false));
-    assert(accept_cover(&last, 100, 1, true));   // Another track on the same album
-    assert(!accept_cover(&last, 100, 2, true));  // Previous album's bytes
-    assert(!accept_cover(&last, 100, 2, true));  // Still stale on retry
-    assert(accept_cover(&last, 200, 2, true));   // Late artwork
-    assert(accept_cover(&last, 200, 2, true));
-    last = (cover_t){0};
-    assert(accept_cover(&last, 100, 1, true));   // Initial radio image accepted on startup
-    assert(accept_cover(&last, 100, 1, true));
-    // Unverified intervening album: next song must not accept its late cover.
-    assert(!accept_cover(&last, 100, 2, true));  // Album 2 never got new bytes
-    assert(!accept_cover(&last, 200, 3, true));  // Could be album 2's late cover
-    assert(!accept_cover(&last, 200, 3, true));  // Still unverified on retry
-    assert(accept_cover(&last, 300, 3, true));   // Bytes changed during album 3
-    // Missing bytes on album 4 also breaks the anchor for album 5.
-    last.seen_album = 4;
-    assert(!accept_cover(&last, 400, 5, true));
-    assert(accept_cover(&last, 500, 5, true));
-    // Unverified album 7 still anchors album 8 once bytes change.
-    last.seen_album = 6;
-    assert(!accept_cover(&last, 600, 7, true));  // Gap from 5->6->7: unverified
-    assert(!accept_cover(&last, 600, 8, true));  // Same bytes on album 8: stale
-    assert(accept_cover(&last, 700, 8, true));   // New bytes on album 8: accepted
+    assert(accept_cover(&last, 100, 1));
+    assert(accept_cover(&last, 100, 1));   // Another track on the same album
+    assert(!accept_cover(&last, 100, 2));  // Previous album's bytes
+    assert(!accept_cover(&last, 100, 2));  // Still stale on retry
+    assert(accept_cover(&last, 200, 2));   // Late artwork
+    assert(accept_cover(&last, 200, 2));
+    assert(!accept_cover(&last, 200, 3));  // Skipped album saw only stale bytes
+    assert(accept_cover(&last, 300, 4));   // Next album's fresh cover is accepted immediately
 
     char resp[4096];
     char page[sizeof(index_html) + 512];

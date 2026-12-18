@@ -54,9 +54,7 @@ No external artwork service is involved.
 
 Music sometimes returns the previous album's image for a new song. The
 server compares image fingerprints and rejects an unchanged cover when the
-album changes. On a radio stream with no playlist, if an album never receives
-new artwork bytes, the server also waits for a change on the next album before
-accepting it.
+album changes.
 
 ## Configuration
 
