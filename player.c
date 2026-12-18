@@ -77,6 +77,11 @@ static const char *MUSIC_JXA_SCRIPT =
     "    m.shuffleEnabled=!m.shuffleEnabled();"
     "    return JSON.stringify({shuffle:m.shuffleEnabled()});"
     "}"
+    "if(action==='repeat'){"
+    "    var mode=m.songRepeat();"
+    "    m.songRepeat=mode==='off'?'all':mode==='all'?'one':'off';"
+    "    return JSON.stringify({repeat:m.songRepeat()});"
+    "}"
     "if(action==='next'||action==='previous'){"
     "var prevId=running?trackId(m):null;"
     "if(action==='next')m.nextTrack();else m.previousTrack();"
@@ -456,6 +461,7 @@ static const char *const actions[] = {
     "resume",
     "toggle",
     "shuffle",
+    "repeat",
     "volume/up", "volume/down",
 };
 
@@ -987,6 +993,8 @@ int main(void) {
     check_action("toggle", "{\"state\":\"paused\",\"position\":12,\"track\":{\"name\":\"Song\"}}\n");
 
     check_action("shuffle", "{\"shuffle\":true}\n");
+
+    check_action("repeat", "{\"repeat\":\"one\"}\n");
 
     /* HTTP routing */
     char resp[2048];
