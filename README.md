@@ -253,6 +253,7 @@ Each version serves the same web page.
 | --- | --- | ---: | ---: | ---: | ---: |
 | C | [`master`](https://github.com/sspencer/player/tree/master) | 1 | 1,537 | 85 KB | ~0.2 s |
 | Go | [`go`](https://github.com/sspencer/player/tree/go) | 7 | 1,962 | 9.8 MB | 0.75 s |
+| Objective-C | [`objc`](https://github.com/sspencer/player/tree/objc) | 9 | 1,038 | 112 KiB | 0.95 s |
 | Rust | [`rust`](https://github.com/sspencer/player/tree/rust) | 10 | 1,245 | 753 KiB | 3.20 s |
 | Swift | [`swift`](https://github.com/sspencer/player/tree/swift) | 8 | 2,078 | 310 KB + bundle | ~24 s cold, ~4 s incremental |
 | Zig | [`zig`](https://github.com/sspencer/player/tree/zig) | 7 | 977 | 231 KiB | 1.81 s |
@@ -274,11 +275,12 @@ The other versions ship as a single file.
 | --- | --- | --- | --- |
 | C | C23 `#embed` | Single-threaded `poll` | Custom assertions with `-DPLAYER_TEST` |
 | Go | `//go:embed index.html` | Concurrent `net/http` handlers | `go test -race -v ./...` (1.36 s) |
+| Objective-C | C23 `#embed` | Grand Central Dispatch and a shared timer | C assertions with a simulated Music backend |
 | Rust | `include_bytes!` | Fixed worker pool and shared event thread | `cargo test --locked` |
 | Swift | Swift Package Manager `.copy` and `Bundle.module` | Single-threaded `poll` | Swift Testing with Command Line Tools framework flags |
 | Zig | `@embedFile` | Single-threaded `poll` | `zig test player.zig -lc` |
 
 The difference in request handling is easiest to notice when artwork loads
-slowly. Go and Rust can handle playback controls while the cover downloads. The
-single-threaded servers finish the artwork request before handling another
-command.
+slowly. Go, Objective-C, and Rust can handle playback controls while the
+cover downloads. The single-threaded servers finish the artwork request
+before handling another command.
