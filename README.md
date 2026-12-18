@@ -4,6 +4,16 @@
 on a phone or computer to see what's playing, skip tracks, or adjust the
 Mac's system volume. Audio plays through the Mac's selected output.
 
+![The player's web page showing a song, playback controls, and the built-in sunset cover](docs/screenshot.jpg)
+
+## Why
+
+I wanted my Mac mini to act as a headless music player. My work laptop often
+drives my monitor, and I don't want my personal Apple account signed in on a
+work machine. So Music stays on the Mac mini, with my library and Apple Music
+subscription, and `player` puts it in a browser tab on whatever computer or
+phone is in front of me.
+
 **Run it only on a trusted network.** By default the server listens on all IPv4
 interfaces (`0.0.0.0`). Anyone who can reach the port can read track and
 server details, control playback, and change the system volume. You can
