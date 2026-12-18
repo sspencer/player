@@ -1,18 +1,15 @@
 CC ?= cc
-CFLAGS ?= -Wall -Wextra -Werror -O2 -std=c11
+CFLAGS ?= -Wall -Wextra -Werror -O2 -std=c23
 
-player: player.c index_html.h
+player: player.c index.html
 	$(CC) $(CFLAGS) -o player player.c
 
-index_html.h: index.html
-	xxd -i index.html > $@
-
-test: player.c index_html.h
+test: player.c index.html
 	$(CC) $(CFLAGS) -DPLAYER_TEST -o player_test player.c
 	./player_test
 	rm -f player_test
 
 clean:
-	rm -f player player_test index_html.h
+	rm -f player player_test
 
 .PHONY: test clean

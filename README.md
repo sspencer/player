@@ -22,10 +22,10 @@ and controls.
 
 ## Quick start
 
-You'll need macOS with the Music app, `make`, and a C11 compiler. The Xcode
-Command Line Tools provide the build tools. The build uses `xxd` to embed
-`index.html` in the executable. At runtime, `player` uses the system's
-`/usr/bin/osascript`.
+You'll need macOS with the Music app, `make`, and a C23 compiler (Xcode 16.3
+Command Line Tools or newer). `player.c` embeds `index.html` directly with
+`#embed`, so no extra build tools are needed. At runtime, `player` uses the
+system's `/usr/bin/osascript`.
 
 Build and start the server from the repository root.
 

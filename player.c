@@ -20,7 +20,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "index_html.h"
+static const unsigned char index_html[] = {
+#embed "index.html"
+};
 
 extern char **environ;
 
@@ -932,7 +934,7 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
 
     if (strcmp(path, "/") == 0 && strcmp(method, "GET") == 0) {
         send_response(fd, 200, "OK", "text/html; charset=utf-8",
-                      (const char *)index_html, index_html_len);
+                      (const char *)index_html, sizeof(index_html));
         log_request(client_ip, method, path, 200);
         return;
     }
