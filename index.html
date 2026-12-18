@@ -8,6 +8,7 @@
 <title>Player</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23181518'/%3E%3Cpath d='M8 18v5m6-12v19m6-24v28m6-22v16m6-11v6' stroke='%23ffb68c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -35,6 +36,7 @@ header{display:flex;position:absolute;inset:0 0 auto;align-items:center;justify-
 .brand svg{width:34px;height:34px;stroke:var(--accent);stroke-width:3.2}
 .tools{gap:22px;color:var(--quiet)}
 .device{font-size:14px;font-weight:500;gap:9px}
+#device{max-width:calc(40vw - 250px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .device svg{width:18px;height:18px}
 .device:after{content:"";width:7px;height:7px;background:var(--accent);border-radius:100%;margin-left:2px}
 body:not(.live) .device:after{background:#ffffff40}
@@ -129,6 +131,92 @@ dialog button,dialog button:hover{background:var(--accent);color:#1d1515;font-we
  #artist{font-size:18px;margin-top:5px}.album{font-size:14px;margin-top:5px}
  .timeline{margin-top:10px}.transport{margin:8px -6px}#toggle{width:56px;height:56px}
 }
+/* Deck selector and finish controls */
+header{z-index:3}
+.decks{display:flex;position:absolute;left:50%;transform:translateX(-50%);gap:3px;padding:4px;background:#160f1670;border:1px solid #fff2;border-radius:30px}
+.decks button{display:flex;gap:8px;padding:0 17px;width:auto;height:36px;border-radius:22px;font-size:14px;font-weight:600;color:var(--quiet)}
+.decks svg,#finish svg{width:20px;height:20px}
+.decks [aria-pressed=true]{background:#fffaf0;color:#211e24}
+#finish{margin-right:-10px}
+#looks{padding:22px;background:#211d22}
+#looks h2{font-size:22px}
+#looks fieldset{border:none;margin:20px 0 0;padding:0}
+#looks legend{font-size:13px;color:var(--quiet);font-weight:600;margin-bottom:6px}
+#looks label{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;cursor:pointer}
+#looks label:has(:checked){background:#ffffff12}
+#looks input{width:18px;height:18px;margin:0 0 0 auto;order:2;accent-color:var(--accent)}
+#looks i{width:24px;height:24px;border:1px solid #fff4;border-radius:50%}
+#looks button{background:var(--accent);color:#171317;font-weight:650}
+@media(max-width:820px){
+ .device{display:none}.tools{gap:8px}#expand:before{display:none}
+ .decks button{font-size:13px;padding:0 11px;gap:5px}
+}
+@media(max-width:550px){
+ .brand{font-size:0;gap:0}.decks{position:static;transform:none;margin:auto}
+ #finish{margin:0}.tools{gap:0}.tools button{width:36px}
+}
+@media(max-width:365px){.decks svg{display:none}}
+/* Finishes */
+body[data-plinth=walnut] .sleeve:before{background:linear-gradient(120deg,#ffd2ac30,transparent 58%,#22090066),repeating-linear-gradient(93deg,#652e1744 0 2px,#c8875055 3px,transparent 5px 9px),repeating-linear-gradient(89deg,#663018,#8d4d2b 2%,#74401e 3%,#a45c36 5%)}
+body[data-plinth=silver] .sleeve:before{background:repeating-linear-gradient(#fff1 0 1px,#0001 1px 2px),linear-gradient(120deg,#a09b98,#e6e2dc 50%,#847f7d)}
+body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-radial-gradient(circle,#0004 0 1px,transparent 1.3px 2.8px),conic-gradient(from 5deg,#0003,#fff5 14%,#0006 25%,#fff2 38%,#0005 54%,#fff4 77%,#0003 94%),var(--wash)}
+.disc b{display:none;position:absolute;inset:1%;border-radius:50%;opacity:.7;mix-blend-mode:screen;background:var(--marble) center/cover;animation:spin 1.8s linear infinite paused}
+[data-vinyl=marble] .disc b{display:block}
+.playing .disc b{animation-play-state:running}
+[data-vinyl=color] .disc i,[data-vinyl=marble] .disc i{background:conic-gradient(var(--ink) 42%,var(--accent) 42% 48%,var(--ink) 48%)}
+/* The same two-sided card works as both the sleeve and the cassette. */
+.jacket{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .58s cubic-bezier(.3,.7,.2,1)}
+.jacket.flipped{transform:perspective(1100px) rotateY(180deg)}
+.cover,.listing{display:block;position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;container-type:inline-size}
+.cover:active{transform:none}
+.artface{display:block;position:absolute;inset:0}
+.flipmark{display:grid;place-items:center;position:absolute;bottom:4%;right:4%;width:clamp(30px,10cqw,42px);aspect-ratio:1;border-radius:50%;background:#13101788;color:#fff;box-shadow:inset 0 0 0 1px #fff3;backdrop-filter:blur(8px)}
+.flipmark svg{width:57%;height:57%}
+.listing{transform:rotateY(180deg);display:flex;flex-direction:column;background:linear-gradient(135deg,#ffffff13,transparent),var(--ink);border:1px solid #fff3;border-radius:3.6%;padding:5%;box-shadow:0 14px 50px #0007;user-select:text}
+.listing h2{flex:none;font-size:clamp(16px,6cqw,29px);margin-right:40px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#listSource{flex:none;font-size:12px;color:var(--accent);margin-top:4px}
+#closeList{position:absolute;top:2%;right:2%;font-size:25px}
+#tracks{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0;margin:10px 0 0;font-size:clamp(12px,3.8cqw,16px);font-variant-numeric:tabular-nums}
+#tracks li{display:flex;gap:9px;padding:7px 0;border-top:1px solid #fff2;align-items:baseline}
+#tracks span{color:var(--quiet);font-size:.85em;min-width:1.5em}
+#tracks strong{font-weight:500;flex:1;overflow-wrap:anywhere}
+#tracks [aria-current]{color:var(--accent)}
+/* Cassette shell and molded details, scaled to the width of the tape. */
+.tape,[data-deck=tape] .sleeve:before,[data-deck=tape] .tonearm,[data-deck=tape] .disc{display:none}
+[data-deck=tape] .jacket{width:154%}
+[data-deck=tape] .cover{
+ --plastic:#2c2a2c;--stripe:#df5739;--stripe2:#ed933d;--stripe3:#fac865;--paper:#f3e9d3;
+ background:linear-gradient(150deg,#ffffff17,transparent 45%,#0003),repeating-linear-gradient(0deg,#0002 0 1px,#fff1 1px 2px),var(--plastic);
+ border-radius:4.5% / 7%;box-shadow:inset 0 0 0 1px #fff4,inset 0 2px 3px #fff4,inset 0 -3px 4px #0008,0 4px 0 #100f12,0 24px 46px #0008}
+[data-deck=tape][data-shell=lagoon] .cover{--plastic:#126c71;--stripe:#1c658a;--stripe2:#37b8b1;--stripe3:#bde4c7;--paper:#f1f5db}
+[data-deck=tape][data-shell=cream] .cover{--plastic:#d6c8aa;--stripe:#8f2956;--stripe2:#d4486a;--stripe3:#f69975;--paper:#fff5e3}
+[data-deck=tape] .artface{inset:10% auto auto 13%;width:11.8%;aspect-ratio:1;border-radius:5%;overflow:hidden;z-index:1;transform:rotate(-4deg);box-shadow:0 1px 3px #0006}
+[data-deck=tape] .flipmark{bottom:9%;right:7%;width:7cqw}
+[data-deck=tape] .tape{display:block;position:absolute;inset:0;color:#211f25;font:bold 2cqw/1.1 'Helvetica Neue',sans-serif}
+.paper{position:absolute;inset:6% 5.5% 23%;border-radius:3cqw;box-shadow:0 1px 1px #fff4,0 -1px 2px #0008;background:linear-gradient(var(--paper) 0 37%,#232428 37% 39%,var(--stripe3) 39% 47%,var(--stripe2) 47% 55%,var(--stripe) 55% 63%,#242428 63%)}
+.side{position:absolute;top:6%;right:3%;border: .4cqw solid;border-radius:.9cqw;font-size:5cqw;padding:0 1.2cqw;line-height:1.18}
+.hand{position:absolute;top:1%;left:24%;width:61%;text-align:left;transform:rotate(-1.5deg);font:600 3.25cqw/1.18 'Bradley Hand','Segoe Print',cursive;color:#1a2543}
+.hand span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;border-bottom:1px solid #4445;padding:0 .6cqw}
+.paper .mark,.paper .grade{position:absolute;bottom:6%;color:var(--paper);letter-spacing:.09em}
+.mark{left:4%;font-style:italic;font-size:3.7cqw}.mark small{font-size:1.7cqw}
+.grade{right:4%;text-align:right;font-size:1.65cqw}
+.window{position:absolute;left:18%;width:64%;top:42%;height:40%;border-radius:10cqw;background:#171415;overflow:hidden;border:.7cqw solid #111014;box-shadow:0 .22cqw 0 #fff5,0 0 0 .25cqw #0009,inset 0 1cqw 2cqw #0009}
+.window:after{content:"";position:absolute;inset:0;background:linear-gradient(125deg,#fff2,transparent 32% 57%,#fff1 57% 65%,transparent 65%);box-shadow:inset 0 0 1.2cqw #0009;border-radius:inherit}
+.scale{position:absolute;inset:30% 36%;border-block:1px solid #fff7;z-index:1;color:#fff9;display:grid;place-items:center;font:1.6cqw monospace;letter-spacing:.25em}
+.scale:before{content:"";position:absolute;inset:0 0 72%;background:repeating-linear-gradient(90deg,#fffa 0 1px,transparent 1px 10%)}
+.spool{position:absolute;top:50%;left:17%;display:grid;place-items:center;width:13cqw;height:13cqw;transform:translate(-50%,-50%)}
+.spool.right{left:83%}
+.roll{position:absolute;width:34cqw;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#ffffff0c 0 1px,#0002 1px 2px),linear-gradient(75deg,#291c19,#664536,#2e211e);box-shadow:0 0 0 .3cqw #000;transition:transform .26s linear}
+.hub{position:relative;width:100%;height:100%;border-radius:50%;background:radial-gradient(transparent 48%,#f6efd9 49% 62%,#99958e 63%),repeating-conic-gradient(#ece4ce 0 12deg,#161419 12deg 60deg);box-shadow:inset 0 0 0 .55cqw #99958e,0 0 0 .6cqw #111;animation:spin 2s linear infinite reverse paused}
+.playing .hub{animation-play-state:running}
+.hub:after{content:"";position:absolute;inset:34%;background:#111015;border-radius:50%}
+.bridge{position:absolute;inset:80% 16% -1%;clip-path:polygon(6% 0,94% 0,100% 100%,0 100%);background:linear-gradient(#fff4,transparent 6%,#0002 95%,#0009),var(--plastic);box-shadow:inset 0 .4cqw .5cqw #0005}
+.bridge:before,.bridge:after{content:"";position:absolute;top:44%;width:5%;aspect-ratio:1;border-radius:50%;box-shadow:0 -.3cqw .2cqw #0009,0 .2cqw .15cqw #fff5;background:#121115}
+.bridge:before{left:13%;box-shadow:11cqw 1.6cqw #17151b,0 -.3cqw .2cqw #0009,0 .2cqw .15cqw #fff5}
+.bridge:after{right:13%;box-shadow:-11cqw 1.6cqw #17151b,0 -.3cqw .2cqw #0009,0 .2cqw .15cqw #fff5}
+.screw{position:absolute;width:2.6%;aspect-ratio:1;border-radius:50%;background:linear-gradient(45deg,#555,#ccc,#666);box-shadow:0 0 0 .38cqw #0009,0 .25cqw .35cqw .35cqw #fff2;transform:rotate(25deg)}
+.screw:after{content:"+";display:block;font:bold 2.6cqw/1 monospace;color:#29282a}
+.screw:nth-child(1){top:4%;left:2%}.screw:nth-child(2){top:4%;right:2%}.screw:nth-child(3){bottom:4%;left:2%}.screw:nth-child(4){bottom:4%;right:2%}.screw:nth-child(5){bottom:10%;left:48.7%;z-index:1}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -147,14 +235,19 @@ dialog button,dialog button:hover{background:var(--accent);color:#1d1515;font-we
 </svg>
 <header>
  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 13v6m6.5-11v16M16 3v26m6.5-20v14M29 13v6"/></svg>Player</div>
+ <div class="decks" role="group" aria-label="Deck">
+  <button value="vinyl"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M5.5 12a6.5 6.5 0 0 1 6.5-6.5M18.5 12a6.5 6.5 0 0 1-6.5 6.5"/></svg>Vinyl</button>
+  <button value="tape"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4" width="21" height="16" rx="2"/><circle cx="7" cy="11" r="2.4"/><circle cx="17" cy="11" r="2.4"/><path d="M7 13.4h10M5 20l2-3.5h10l2 3.5"/></svg>Cassette</button>
+ </div>
  <div class="tools">
   <div class="device"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M8 21h8m-4-4v4"/></svg><span id="device">Connecting</span></div>
+  <button id="finish" aria-label="Deck finishes"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0 0 20c2 0 2.8-1.5 1.7-3.2S13 15 16 15h2c6 0 5-13-6-13Z"/><g fill="currentColor" stroke="none"><circle cx="6.4" cy="12" r="1.4"/><circle cx="9" cy="7" r="1.4"/><circle cx="14.5" cy="6.7" r="1.4"/><circle cx="18" cy="10.5" r="1.4"/></g></svg></button>
   <button id="expand" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><use href="#openFull"/></svg></button>
  </div>
 </header>
 <main>
  <div class="sleeve">
-  <div class="disc" aria-hidden="true"><i></i></div>
+  <div class="disc" aria-hidden="true"><b></b><i></i></div>
   <svg class="tonearm" viewBox="0 0 154 100" aria-hidden="true">
    <defs>
     <linearGradient id="chrome">
@@ -216,7 +309,31 @@ dialog button,dialog button:hover{background:var(--accent);color:#1d1515;font-we
     </g>
    </g>
   </svg>
-  <div class="cover"><canvas id="fallback" width="1000" height="1000" aria-hidden="true"></canvas><img id="art" alt="" hidden></div>
+  <div class="jacket" id="jacket">
+   <button class="cover" id="flip" aria-label="Show album track list" title="Show album track list">
+    <span class="artface"><canvas id="fallback" width="1000" height="1000" aria-hidden="true"></canvas><img id="art" alt="" hidden></span>
+    <span class="tape" aria-hidden="true">
+     <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
+     <span class="paper">
+      <span class="side">A</span>
+      <span class="hand"><span id="tapeArtist">Player</span><span id="tapeAlbum">Mixtape</span></span>
+      <span class="mark">C90 <small>STEREO</small></span><span class="grade">TYPE I<br>NORMAL</span>
+      <span class="window">
+       <span class="spool"><i class="roll"></i><i class="hub"></i></span>
+       <span class="scale">50</span>
+       <span class="spool right"><i class="roll"></i><i class="hub"></i></span>
+      </span>
+     </span>
+     <span class="bridge"></span>
+    </span>
+    <span class="flipmark"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.4M3 12h.4M3 18h.4"/></svg></span>
+   </button>
+   <section class="listing" id="listing" inert aria-labelledby="listTitle">
+    <h2 id="listTitle">Track list</h2><button id="closeList" aria-label="Flip back">×</button>
+    <p id="listSource" role="status"></p>
+    <ol id="tracks" tabindex="0" aria-label="Album tracks"></ol>
+   </section>
+  </div>
  </div>
  <section class="panel" aria-label="Music controls">
   <div class="caption"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="state">Connecting</span></div>
@@ -244,6 +361,9 @@ dialog button,dialog button:hover{background:var(--accent);color:#1d1515;font-we
  </section>
 </main>
 <div id="notice" role="status" hidden></div>
+<dialog id="looks" aria-labelledby="looksTitle">
+ <form method="dialog"><h2 id="looksTitle">Deck finishes</h2><div id="choices"></div><button>Done</button></form>
+</dialog>
 <dialog id="login" aria-labelledby="loginTitle">
  <form id="unlock">
   <h2 id="loginTitle">Connect to Player</h2>
@@ -260,6 +380,140 @@ const seek = $('seek'), volume = $('volume'), login = $('login');
 let token = '', connected = false, current = {}, lastUpdate = 0;
 let coverKey = '', coverUrl = '', noticeTimer, stream, retryArt, fallbackArt, coverRequest;
 const editing = new Set();
+
+// Only presentation preferences persist. The bearer token stays in memory.
+const finishes={
+  plinth:[['graphite','Graphite','#323136'],['walnut','Walnut','#975633'],['silver','Brushed silver','#c6c6c7']],
+  vinyl:[['marble','Marbled','linear-gradient(45deg,var(--wash),var(--accent),var(--wash))'],['color','Album color','var(--wash)'],['black','Classic black','#101014']],
+  shell:[['sunset','Sunset','#eb7a45'],['lagoon','Lagoon','#2aa4a4'],['cream','Strawberry cream','#f29091']]
+};
+function preference(key,choices) {
+  let value;
+  try { value=localStorage.getItem('player.'+key); } catch {}
+  document.body.dataset[key]=choices.includes(value)?value:choices[0];
+}
+function save(key,value) {
+  document.body.dataset[key]=value;
+  try { localStorage.setItem('player.'+key,value); } catch {}
+}
+for(const [key,options] of Object.entries(finishes)) preference(key,options.map(o=>o[0]));
+preference('deck',['vinyl','tape']);
+function chooseDeck(deck) {
+  save('deck',deck);
+  for(const button of document.querySelectorAll('.decks button'))
+    button.setAttribute('aria-pressed',String(button.value===deck));
+  label($('finish'),deck==='tape'?'Cassette finish':'Turntable and vinyl finishes');
+  if(deck==='tape') tick();
+}
+for(const button of document.querySelectorAll('.decks button')) button.onclick=()=>chooseDeck(button.value);
+$('finish').onclick=()=>{
+  const tape=document.body.dataset.deck==='tape';
+  put('looksTitle',tape?'Cassette':'Turntable');
+  $('choices').replaceChildren();
+  for(const key of tape?['shell']:['plinth','vinyl']) {
+    const group=document.createElement('fieldset'),legend=document.createElement('legend');
+    legend.textContent={shell:'Shell',plinth:'Base',vinyl:'Vinyl'}[key];
+    group.append(legend);
+    for(const [value,text,color] of finishes[key]) {
+      const row=document.createElement('label'),swatch=document.createElement('i'),radio=document.createElement('input');
+      swatch.style.background=color;
+      radio.type='radio';radio.name=key;radio.value=value;
+      radio.checked=document.body.dataset[key]===value;
+      radio.onchange=()=>save(key,value);
+      row.append(swatch,text,radio);
+      group.append(row);
+    }
+    $('choices').append(group);
+  }
+  $('looks').showModal();
+};
+
+// Distort the veins once. The spinning layer blends with the album color.
+function marble() {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=384;
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(384,384);
+  for(let i=0;i<384*384;i++){
+    const x=i%384/36,y=Math.floor(i/384)/36;
+    const u=x+Math.sin(y+Math.cos(x*1.3))+Math.cos(2*y+x)*.28;
+    const v=y+Math.sin(u*1.6)+Math.sin(4*u+y)*.15;
+    const vein=Math.sin(5*v+2*u+Math.cos(5*u-v)+.32*Math.sin(15*v+2*u));
+    const n=18+135*Math.pow(Math.abs(vein),9)+34*Math.sin(u+v);
+    image.data.set([n,n*.94,n*.85,255],i*4);
+  }
+  ctx.putImageData(image,0,0);
+  document.body.style.setProperty('--marble','url('+canvas.toDataURL()+')');
+}
+
+// Tape area, not radius, is proportional to elapsed time. Constant linear
+// tape speed means a smaller reel turns faster. Preserve angular phase.
+const spools=[...document.querySelectorAll('.spool')];
+function windTape(fraction) {
+  if(document.body.dataset.deck!=='tape') return;
+  spools.forEach((spool,i)=>{
+    const radius=Math.sqrt(.4**2+(1-.4**2)*(i?fraction:1-fraction));
+    spool.firstElementChild.style.transform='scale('+radius+')';
+    const rotation=spool.lastElementChild.getAnimations()[0];
+    if(rotation) rotation.updatePlaybackRate(.85/radius);
+  });
+}
+
+let listingRequest;
+function flip(open) {
+  $('jacket').classList.toggle('flipped',open);
+  $('flip').inert=open;
+  $('listing').inert=!open;
+  if(open) {
+    $('closeList').focus({preventScroll:true});
+    loadTracks();
+  } else {
+    listingRequest?.abort();
+    $('flip').focus({preventScroll:true});
+  }
+}
+$('flip').onclick=()=>flip(true);
+$('closeList').onclick=()=>flip(false);
+function showTracks(list,tracks,t) {
+  const multi=tracks.some(track=>track.disc>1);
+  tracks.forEach((track,i)=>{
+    const row=document.createElement('li');
+    if(track.name===t.name) row.setAttribute('aria-current','true');
+    for(const [tag,value] of [['span',(multi?(track.disc||1)+'.':'')+(track.number??(i+1))],['strong',track.name],['span',track.duration?clock(track.duration):'']]){
+      const el=document.createElement(tag);
+      el.textContent=value;
+      row.append(el);
+    }
+    list.append(row);
+  });
+}
+async function loadTracks() {
+  listingRequest?.abort();
+  const controller=listingRequest=new AbortController();
+  const t=current.track, list=$('tracks');
+  list.replaceChildren();
+  put('listTitle',t?.album||'Track list');
+  put('listSource',t?.album?'Loading tracks…':'No album information available');
+  if(!t?.album) {
+    if(t?.name) showTracks(list,[{...t,number:'–'}],t);
+    return;
+  }
+  try {
+    const response=await request('/album','GET',controller.signal);
+    if(!response.ok) throw Error();
+    const result=await response.json();
+    if(controller.signal.aborted) return;
+    if(result.album!==t.album || result.current!==t.name || result.artist!==t.artist || !result.tracks?.length)
+      throw Error();
+    put('listSource',result.source+' · '+result.tracks.length+(result.tracks.length===1?' track':' tracks'));
+    showTracks(list,result.tracks,t);
+    const active=list.querySelector('[aria-current]');
+    list.scrollTop=active?active.offsetTop-list.offsetTop-list.clientHeight/2:0;
+  } catch {
+    if(controller.signal.aborted) return;
+    put('listSource','Full track list unavailable');
+    showTracks(list,[{...t,number:'–'}],t);
+  }
+}
 
 // A small, locally drawn sleeve for radio, missing artwork, or an idle player.
 function landscape(canvas) {
@@ -472,6 +726,7 @@ function showTime(seconds) {
   // The stylus travels on a 48-unit arc about the fixed bearing (138,14).
   const duration=current.track?.duration;
   const fraction=duration>0?Math.max(0,Math.min(1,seconds/duration)):0;
+  windTape(fraction);
   const angle=current.track && current.state!=='stopped'?31*fraction:-11;
   arm.style.setProperty('--groove',angle+'deg');
   put('elapsed',clock(seconds));
@@ -495,11 +750,15 @@ function showVolume(value) {
 }
 function render(data) {
   if('state' in data) {
+    const changed=metadata(data.track)!==metadata(current.track);
     cueArm(data);
     updateCover(data);
     current={...current,...data};
     lastUpdate=performance.now();
     const t=data.track, playing=data.state==='playing';
+    put('tapeArtist',t?.artist||'Player');
+    put('tapeAlbum',t?.album||t?.name||'Mixtape');
+    if(changed && !$('listing').inert) loadTracks();
     document.body.classList.toggle('playing',playing);
     put('state',playing?'Now playing':data.state==='paused'?'Paused':'Stopped');
     const title=t?.name|| (t?'Untitled':'Nothing playing');
@@ -616,10 +875,14 @@ document.onfullscreenchange=()=>{
   icon($('expand'),document.fullscreenElement?'closeFull':'openFull');
 };
 document.addEventListener('keydown',e=>{
-  if(login.open || e.target.matches('input,button') || e.altKey || e.metaKey || e.ctrlKey) return;
+  if(login.open || $('looks').open) return;
+  if(e.key==='Escape' && !$('listing').inert) { flip(false);return; }
+  if(e.target.closest('#listing') || e.target.matches('input,button') || e.altKey || e.metaKey || e.ctrlKey) return;
   const action={Space:'toggle',ArrowRight:'next',ArrowLeft:'previous',KeyM:'mute'}[e.code];
   if(action) { e.preventDefault(); if(!e.repeat) command(action); }
 });
+marble();
+chooseDeck(document.body.dataset.deck);
 if('serviceWorker' in navigator && window.isSecureContext)
   navigator.serviceWorker.register('/sw.js').catch(error=>console.warn('Offline shell unavailable',error));
 window.addEventListener('pagehide',()=>stream?.abort());
