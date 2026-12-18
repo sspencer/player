@@ -69,6 +69,7 @@ static const char *MUSIC_JXA_SCRIPT =
     "var m=Application('Music');"
     "var running=false;"
     "try{running=m.running();}catch(e){}"
+    "if(action==='play'){m.play();running=true;}"
     "if(action==='next'||action==='previous'){"
     "var prevId=running?trackId(m):null;"
     "if(action==='next')m.nextTrack();else m.previousTrack();"
@@ -691,19 +692,8 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
         return;
     }
 
-    if (strcmp(action, "play") != 0) {
-        status = handle_json_action(fd, srv, query_fn, action);
-        log_request(client_ip, method, path, status);
-        return;
-    }
-
-    if (runner("tell application \"Music\" to playpause") != 0) {
-        send_text(fd, 500, "Internal Server Error", "music command failed\n");
-        log_request(client_ip, method, path, 500);
-        return;
-    }
-    send_text(fd, 200, "OK", "ok\n");
-    log_request(client_ip, method, path, 200);
+    status = handle_json_action(fd, srv, query_fn, action);
+    log_request(client_ip, method, path, status);
 }
 
 #ifndef PLAYER_TEST
@@ -947,9 +937,10 @@ static void test_auth(void) {
                          resp, sizeof(resp), "Secret");
     assert(strstr(resp, "400 Bad Request") && !*g_last_script);
 
+    g_fake_info = "{\"state\":\"playing\",\"position\":0,\"track\":null}\n";
     send_http_with_token("POST /play HTTP/1.1\r\nHost: localhost\r\nauthorization:\tbearer Secret \r\n\r\n",
                          resp, sizeof(resp), "Secret");
-    assert(strstr(resp, "200 OK") && strstr(g_last_script, "playpause"));
+    assert(strstr(resp, "200 OK") && strcmp(g_last_action, "play") == 0);
 
     g_fake_info = "{\"music\":{\"running\":false},\"track\":null}";
     send_http_with_token("GET /info HTTP/1.1\r\nAuthorization: Bearer Secret\r\n\r\n",
@@ -980,10 +971,7 @@ int main(void) {
 
     /* HTTP routing */
     char resp[2048];
-    g_runner_rc = 0;
-    send_http("GET /play HTTP/1.1\r\nHost: localhost\r\n\r\n", resp, sizeof(resp));
-    assert(strstr(resp, "200 OK") != NULL);
-    assert(strcmp(g_last_script, "tell application \"Music\" to playpause") == 0);
+    check_action("play", "{\"state\":\"playing\",\"position\":5,\"track\":{\"name\":\"Song\"}}\n");
 
     g_info_rc = 0;
     g_fake_info = "{\"state\":\"playing\",\"position\":0,\"track\":{\"name\":\"Next Song\",\"artist\":\"Next Band\","
@@ -1010,7 +998,7 @@ int main(void) {
     send_http("DELETE /play HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "405 Method Not Allowed") != NULL);
 
-    g_runner_rc = -1;
+    g_info_rc = -1;
     send_http("GET /play HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "500 Internal Server Error") != NULL);
 

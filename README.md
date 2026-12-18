@@ -1,7 +1,7 @@
 # player
 
 `player` is a small HTTP server for macOS. Use it to check what's playing in
-Music, toggle playback, skip to the next track, or adjust your Mac's system
+Music, control playback, skip tracks, or adjust your Mac's system
 volume from a script or another device.
 
 **Run it only on a trusted network.** The server listens on all IPv4 interfaces
@@ -105,7 +105,7 @@ commands that change playback or volume.
 | --- | --- | --- |
 | `/now` | Read the current track without changing playback | Playback JSON |
 | `/info` | Get server details, Music state, and the current track | JSON |
-| `/play` | Toggle between play and pause | Plain text `ok` |
+| `/play` | Start or resume playback | Playback JSON |
 | `/next` | Skip to the next track and return its summary | Playback JSON |
 | `/previous` | Go back one track | Playback JSON |
 | `/volume/up` | Raise the Mac's output volume | Plain text `ok` |
