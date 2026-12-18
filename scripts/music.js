@@ -1,0 +1,149 @@
+function run(argv) {
+  var action = argv && argv.length > 0 ? argv[0] : "info";
+  function clean(v, d) {
+    if (d > 4 || v === null || v === undefined) return null;
+    var t = typeof v;
+    if (t === "boolean" || t === "number" || t === "string") return v;
+    if (v instanceof Date) return v.toISOString();
+    if (v instanceof Path) return String(v);
+    if (Array.isArray(v))
+      return v.map(function (x) {
+        return clean(x, d + 1);
+      });
+    if (t === "function" || ObjectSpecifier.hasInstance(v)) {
+      try {
+        return clean(v.name(), d + 1);
+      } catch (e) {
+        return null;
+      }
+    }
+    if (t === "object") {
+      var o = {};
+      var ks = Object.keys(v);
+      for (var i = 0; i < ks.length; i++) {
+        var k = ks[i];
+        try {
+          o[k] = clean(v[k], d + 1);
+        } catch (e) {}
+      }
+      return o;
+    }
+    return null;
+  }
+  function trackId(m) {
+    try {
+      return m.currentTrack.persistentID();
+    } catch (e) {}
+    try {
+      return m.currentTrack.id();
+    } catch (e) {}
+    return null;
+  }
+  var m = Application("Music");
+  var running = false;
+  try {
+    running = m.running();
+  } catch (e) {}
+  function snapshot(state, position, track, id) {
+    var data = { state: state, position: position, track: track };
+    if (action === "events") {
+      data.id = id;
+      try {
+        data.shuffle = running && m.shuffleEnabled();
+        data.repeat = running ? m.songRepeat() : "off";
+      } catch (e) {}
+      try {
+        var app = Application.currentApplication();
+        app.includeStandardAdditions = true;
+        var v = app.getVolumeSettings();
+        data.volume = v.outputVolume;
+        data.muted = v.outputMuted;
+      } catch (e) {}
+    }
+    return JSON.stringify(data);
+  }
+  if (action === "seek") {
+    if (!running) throw Error("Music is closed");
+    m.playerPosition = Number(argv[1]);
+  }
+  if (action === "play") {
+    m.play();
+    running = true;
+  }
+  if (action === "pause" && running) m.pause();
+  if (action === "resume" && running && m.playerState() === "paused") m.play();
+  if (action === "toggle") {
+    m.playpause();
+    running = true;
+  }
+  if (action === "shuffle") {
+    m.shuffleEnabled = !m.shuffleEnabled();
+    return JSON.stringify({ shuffle: m.shuffleEnabled() });
+  }
+  if (action === "repeat") {
+    var mode = m.songRepeat();
+    m.songRepeat = mode === "off" ? "all" : mode === "all" ? "one" : "off";
+    return JSON.stringify({ repeat: m.songRepeat() });
+  }
+  if (action === "next" || action === "previous") {
+    var prevId = running ? trackId(m) : null;
+    if (action === "next") m.nextTrack();
+    else m.previousTrack();
+    running = true;
+    for (var i = 0; i < 15; i++) {
+      var curId = trackId(m);
+      if (curId !== null && curId !== prevId) break;
+      var st = null;
+      try {
+        st = m.playerState();
+      } catch (e) {}
+      if (curId === null && st === "stopped") break;
+      delay(0.1);
+    }
+  }
+  if (!running)
+    return action === "info"
+      ? JSON.stringify({ music: { running: false }, track: null })
+      : snapshot("stopped", null, null, null);
+  var track = null;
+  try {
+    var tp = m.currentTrack.properties();
+    if (tp && Object.keys(tp).length > 0) {
+      if (action !== "info") {
+        track = {
+          name: clean(tp.name, 0),
+          artist: clean(tp.artist, 0),
+          album: clean(tp.album, 0),
+          duration: clean(tp.duration, 0),
+        };
+      } else {
+        track = clean(tp, 0);
+      }
+    }
+  } catch (e) {}
+  if (action !== "info") {
+    var state = m.playerState(),
+      position = null;
+    if (track)
+      try {
+        position = clean(m.playerPosition(), 0);
+      } catch (e) {}
+    return snapshot(
+      state,
+      position,
+      track,
+      (tp && (tp.persistentID || tp.id)) || null,
+    );
+  }
+  var music = { running: true };
+  try {
+    var ap = clean(m.properties(), 0);
+    if (ap && typeof ap === "object") {
+      var ks = Object.keys(ap);
+      for (var i = 0; i < ks.length; i++) music[ks[i]] = ap[ks[i]];
+    }
+  } catch (e) {
+    music.error = String(e);
+  }
+  return JSON.stringify({ music: music, track: track });
+}

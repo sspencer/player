@@ -22,10 +22,11 @@ and controls.
 
 ## Quick start
 
-You'll need macOS with the Music app, `make`, and a C23 compiler (Xcode 16.3
-Command Line Tools or newer). `player.c` embeds `index.html` directly with
-`#embed`, so no extra build tools are needed. At runtime, `player` uses the
-system's `/usr/bin/osascript`.
+The server is written in Objective-C. You'll need macOS with
+Music and the Command Line Tools, including Apple Clang with C23 `#embed`
+support. The build embeds the web page and automation scripts in one
+executable. The server uses Foundation, Grand Central Dispatch, and the
+system's `/usr/bin/osascript`. There are no third-party dependencies.
 
 Build and start the server from the repository root.
 
@@ -236,6 +237,13 @@ opening the app.
 
 ## Development
 
+The Makefile compiles the Objective-C sources with automatic reference
+counting and links Foundation. `Settings.m` resolves startup options.
+`Server.m` handles HTTP requests and uses one dispatch timer to publish
+snapshots to all event streams. `Music.m` runs the scripts using `NSTask`
+and checks artwork against the requested track. Playback and volume changes
+are serialized separately from artwork downloads.
+
 Run `make test` to check configuration, authentication, HTTP routing, SSE,
 seeking, and volume handling. Rebuild with `make` after editing `index.html`.
 The tests use stand-ins for macOS automation, so they leave playback and
@@ -243,15 +251,18 @@ volume unchanged. Run `make clean` to remove the compiled binaries.
 
 ## Other implementations
 
-I rewrote the same Music remote in several languages to see how the choice
-of language affects build time, executable size, and the amount of code.
-Each version serves the same web page.
+Active development continues in Objective-C on [`master`](https://github.com/sspencer/player/tree/master).
+The tables compare the original experiments, which all served the same web
+page. The [`c`](https://github.com/sspencer/player/tree/c) branch preserves
+the original C server. The [`objc`](https://github.com/sspencer/player/tree/objc)
+branch preserves the Objective-C version measured here so the comparison
+stays consistent as `master` evolves.
 
 ### Size and build time
 
 | Language | Branch | Files | Lines | Executable | Build time |
 | --- | --- | ---: | ---: | ---: | ---: |
-| C | [`master`](https://github.com/sspencer/player/tree/master) | 1 | 1,537 | 85 KB | ~0.2 s |
+| C | [`c`](https://github.com/sspencer/player/tree/c) | 1 | 1,537 | 85 KB | ~0.2 s |
 | Go | [`go`](https://github.com/sspencer/player/tree/go) | 7 | 1,962 | 9.8 MB | 0.75 s |
 | Objective-C | [`objc`](https://github.com/sspencer/player/tree/objc) | 9 | 1,038 | 112 KiB | 0.95 s |
 | Rust | [`rust`](https://github.com/sspencer/player/tree/rust) | 10 | 1,245 | 753 KiB | 3.20 s |
