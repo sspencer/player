@@ -74,7 +74,9 @@ to the outer groove for each new song.
 
 ![Sunset cassette with a handwritten label, album sticker, and two reels](docs/cassette.jpg)
 
-Choose Sunset, Lagoon, or Strawberry cream. The label shows the artist and
+Choose Sunset, Lagoon, or Strawberry cream for the shell. The three label
+stripes match the album artwork while the plastic keeps its selected color.
+The label shows the artist and
 album alongside a miniature cover. Tape winds from left to right as the track
 plays. The smaller reel turns faster. Seeking moves the tape, and pausing
 stops both reels. Both decks respect Reduce Motion.
