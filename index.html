@@ -87,7 +87,11 @@ h1.long{font-size:clamp(30px,3.1vw,48px)}
 .scrubber{position:relative}
 input#seek{pointer-events:none}
 #grip{position:absolute;top:50%;left:calc(6px + (100% - 12px)*var(--position,0));transform:translate(-50%,-50%);width:24px;height:32px;touch-action:none;cursor:grab}
+#seek::-webkit-slider-thumb{opacity:0}
+#seek::-moz-range-thumb{opacity:0}
+#grip:before{content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 1px 6px #0004}
 #grip:active{cursor:grabbing}
+#grip:active:before{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 26%,transparent)}
 #seek:disabled + #grip{display:none}
 @media(pointer:coarse){#grip{width:40px;height:40px}}
 input[type=range]{appearance:none;-webkit-appearance:none;display:block;height:26px;margin:0;width:100%;cursor:pointer;background:linear-gradient(to right,var(--fill,var(--accent)) 0 var(--progress,0%),#ffffff38 var(--progress,0%) 100%) center/100% 4px no-repeat;border-radius:3px;touch-action:pan-y}
@@ -399,7 +403,7 @@ let token = '', connected = false, current = {}, lastUpdate = 0;
 let coverKey = '', coverUrl = '', noticeTimer, stream, retryArt, fallbackArt, coverRequest;
 let editingVolume=false;
 const grip=$('grip');
-let drag=null, seekTimer, pendingSeek, seeking=false, trackVersion=0;
+let drag=null, pendingSeek, seeking=false, trackVersion=0;
 
 // Only presentation preferences persist. The bearer token stays in memory.
 const finishes={
@@ -794,7 +798,7 @@ function showTime(seconds) {
   put('elapsed',clock(seconds));
   seek.setAttribute('aria-valuetext', clock(seconds));
   progress(seek,seconds/seek.max*100);
-  grip.style.setProperty('--position',seek.valueAsNumber/seek.max);
+  grip.style.setProperty('--position',Math.min(1,seconds/seek.max));
 }
 function tick() {
   if(drag || pendingSeek!=null || seeking) return;
@@ -912,29 +916,24 @@ async function command(path,version) {
 }
 for(const action of ['toggle','next','previous','shuffle','repeat','mute'])
   $(action).onclick=()=>command(action);
-// Preview every input locally. Send at most one seek at a time, keeping only
-// the latest target when a drag moves faster than the Mac can respond.
+// Preview locally until release. Live snapshots still update current, so a
+// cancelled drag can immediately return to the real playback position.
 function cancelScrub() {
-  clearTimeout(seekTimer);
-  seekTimer=pendingSeek=null;
   drag=null;
+  pendingSeek=null;
 }
-async function flushSeek() {
-  clearTimeout(seekTimer);
-  seekTimer=null;
+async function commitSeek() {
+  pendingSeek=seek.valueAsNumber;
   if(seeking) return;
-  if(pendingSeek!=null) {
+  seeking=true;
+  while(pendingSeek!=null) {
     const target=pendingSeek;
     pendingSeek=null;
-    seeking=true;
     await command('seek?position='+target,trackVersion);
-    seeking=false;
-    if(pendingSeek!=null && !seekTimer) return flushSeek();
   }
+  seeking=false;
   tick();
 }
-// The native range stays keyboard accessible. Only the handle accepts a
-// pointer drag, and the initial grab offset is preserved until release.
 grip.onpointerdown=e=>{
   if(!e.isPrimary || e.button!==0 || drag || seek.disabled) return;
   e.preventDefault();
@@ -942,35 +941,34 @@ grip.onpointerdown=e=>{
   grip.setPointerCapture(e.pointerId);
   drag={id:e.pointerId,x:e.clientX,start:seek.valueAsNumber};
 };
+function previewDrag(e) {
+  const width=seek.getBoundingClientRect().width-12;
+  seek.value=drag.start+(e.clientX-drag.x)*seek.max/width;
+  showTime(seek.valueAsNumber);
+}
+function abandonDrag() {
+  if(!drag) return;
+  drag=null;
+  tick();
+}
 grip.onpointermove=e=>{
   if(e.pointerId!==drag?.id) return;
-  if(!(e.buttons&1)) { endDrag(e); return; }
-  const width=seek.getBoundingClientRect().width-12;
-  const before=seek.value;
-  seek.value=drag.start+(e.clientX-drag.x)*seek.max/width;
-  if(seek.value!==before) queueSeek();
+  if(!(e.buttons&1)) { abandonDrag(); return; }
+  previewDrag(e);
 };
-function queueSeek() {
-  pendingSeek=seek.valueAsNumber;
-  showTime(pendingSeek);
-  if(!seekTimer) seekTimer=setTimeout(flushSeek,200);
-}
-function endDrag(e) {
+grip.onpointerup=e=>{
   if(e.pointerId!==drag?.id) return;
+  previewDrag(e);
+  const changed=seek.valueAsNumber!==drag.start;
   drag=null;
-  flushSeek();
-}
-grip.onpointerup=endDrag;
-grip.onlostpointercapture=grip.onpointercancel=e=>{
-  if(e.pointerId!==drag?.id) return;
-  cancelScrub();
-  tick();
+  if(changed) commitSeek(); else tick();
 };
-window.addEventListener('blur',()=>{
-  if(drag) { cancelScrub(); tick(); }
-});
-seek.oninput=queueSeek;
-seek.onchange=flushSeek;
+grip.onlostpointercapture=grip.onpointercancel=e=>{
+  if(e.pointerId===drag?.id) abandonDrag();
+};
+window.addEventListener('blur',abandonDrag);
+seek.oninput=()=>showTime(seek.valueAsNumber);
+seek.onchange=commitSeek;
 volume.oninput=()=>{
   editingVolume=true;
   showVolume(volume.value);
