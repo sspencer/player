@@ -45,8 +45,10 @@ static const char *VOLUME_SCRIPT =
     "on run argv\n"
     "set cmd to item 1 of argv\n"
     "set amount to (item 2 of argv) as integer\n"
-    "if cmd is \"volume/up\" then\n"
+    "if cmd is \"volume/up\" or cmd is \"volume/down\" then\n"
+    "    if cmd is \"volume/down\" then set amount to -amount\n"
     "    set v to (output volume of (get volume settings)) + amount\n"
+    "    if v < 0 then set v to 0\n"
     "    if v > 100 then set v to 100\n"
     "    set volume output volume v\n"
     "end if\n"
@@ -308,7 +310,6 @@ static int resolve_settings(int argc, char **argv, const char *config_path, serv
     return read_config(config_path, srv, !port, !token);
 }
 
-typedef int (*music_runner_fn)(const char *script);
 typedef int (*query_fn_t)(const char *action, int amount, char **out_json);
 
 static bool is_volume_action(const char *action) {
@@ -316,19 +317,6 @@ static bool is_volume_action(const char *action) {
 }
 
 #ifndef PLAYER_TEST
-static int run_osascript(const char *script) {
-    pid_t pid;
-    char *argv[] = {"osascript", "-e", (char *)script, NULL};
-    if (posix_spawn(&pid, "/usr/bin/osascript", NULL, NULL, argv, environ) != 0) {
-        return -1;
-    }
-    int status = 0;
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) return -1;
-    }
-    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
-}
-
 static int run_query(const char *action, int amount, char **out_json) {
     *out_json = NULL;
     int pipefd[2];
@@ -668,7 +656,7 @@ static int read_request(int fd, char *buf, size_t capacity, const char *token) {
 }
 
 static void handle_client(int fd, const char *client_ip, const server_info_t *srv,
-                          music_runner_fn runner, query_fn_t query_fn) {
+                          query_fn_t query_fn) {
     struct timeval tv = {.tv_sec = 5, .tv_usec = 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -710,34 +698,15 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
         return;
     }
 
-    if (strcmp(path, "/volume/up") == 0 || strcmp(path, "/volume/down") == 0) {
-        int step = DEFAULT_VOLUME_STEP;
-        if (!parse_volume_step(query, &step)) {
-            send_text(fd, 400, "Bad Request", "invalid volume amount\n");
-            log_request(client_ip, method, path, 400);
-            return;
-        }
-        if (strcmp(action, "volume/up") == 0) {
-            status = handle_json_action(fd, srv, query_fn, action, step);
-            log_request(client_ip, method, path, status);
-            return;
-        }
-        char script[256];
-        snprintf(script, sizeof(script),
-                 "set v to (output volume of (get volume settings)) - %d\n"
-                 "if v < 0 then set v to 0\n"
-                 "set volume output volume v", step);
-        if (runner(script) != 0) {
-            send_text(fd, 500, "Internal Server Error", "volume command failed\n");
-            log_request(client_ip, method, path, 500);
-            return;
-        }
-        send_text(fd, 200, "OK", "ok\n");
-        log_request(client_ip, method, path, 200);
+    int amount = 0;
+    if ((strcmp(action, "volume/up") == 0 || strcmp(action, "volume/down") == 0) &&
+        !parse_volume_step(query, &amount)) {
+        send_text(fd, 400, "Bad Request", "invalid volume amount\n");
+        log_request(client_ip, method, path, 400);
         return;
     }
 
-    status = handle_json_action(fd, srv, query_fn, action, 0);
+    status = handle_json_action(fd, srv, query_fn, action, amount);
     log_request(client_ip, method, path, status);
 }
 
@@ -814,7 +783,7 @@ int main(int argc, char **argv) {
         }
         char client_ip[INET_ADDRSTRLEN] = "-";
         inet_ntop(AF_INET, &client_addr.sin_addr, client_ip, sizeof(client_ip));
-        handle_client(client, client_ip, &srv_info, run_osascript, run_query);
+        handle_client(client, client_ip, &srv_info, run_query);
         close(client);
     }
 
@@ -824,17 +793,10 @@ int main(int argc, char **argv) {
 #else
 #include <assert.h>
 
-static char g_last_script[256];
 static char g_last_action[32];
 static int g_last_amount;
-static int g_runner_rc = 0;
 static const char *g_fake_info = NULL;
 static int g_info_rc = 0;
-
-static int fake_runner(const char *script) {
-    snprintf(g_last_script, sizeof(g_last_script), "%s", script);
-    return g_runner_rc;
-}
 
 static int fake_query(const char *action, int amount, char **out_json) {
     g_last_amount = amount;
@@ -854,7 +816,7 @@ static void send_http_with_token(const char *req, char *resp, size_t resp_size, 
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
     assert(write(sv[0], req, strlen(req)) == (ssize_t)strlen(req));
     assert(shutdown(sv[0], SHUT_WR) == 0);
-    handle_client(sv[1], "127.0.0.1", &srv, fake_runner, fake_query);
+    handle_client(sv[1], "127.0.0.1", &srv, fake_query);
     close(sv[1]);
     ssize_t n = read(sv[0], resp, resp_size - 1);
     assert(n >= 0);
@@ -972,17 +934,17 @@ static void test_auth(void) {
         "GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\nAuthorization: Bearer Secret\r\n\r\n",
         "POST /play HTTP/1.1\r\n\r\nAuthorization: Bearer Secret\r\n",
     };
-    g_last_script[0] = g_last_action[0] = '\0';
+    g_last_action[0] = '\0';
     for (size_t i = 0; i < sizeof(denied) / sizeof(denied[0]); i++) {
         send_http_with_token(denied[i], resp, sizeof(resp), "Secret");
         assert(strstr(resp, "401 Unauthorized") && strstr(resp, "WWW-Authenticate: Bearer\r\n"));
         assert(!strstr(resp, "Secret"));
-        assert(!*g_last_script && !*g_last_action);
+        assert(!*g_last_action);
     }
 
     send_http_with_token("GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\n",
                          resp, sizeof(resp), "Secret");
-    assert(strstr(resp, "400 Bad Request") && !*g_last_script);
+    assert(strstr(resp, "400 Bad Request") && !*g_last_action);
 
     g_fake_info = "{\"state\":\"playing\",\"position\":0,\"track\":null}\n";
     send_http_with_token("POST /play HTTP/1.1\r\nHost: localhost\r\nauthorization:\tbearer Secret \r\n\r\n",
@@ -1107,12 +1069,8 @@ int main(void) {
     assert(!parse_volume_step("amount=abc", &step));
 
     /* /volume/up and /volume/down */
-    char expected_down[32];
-    snprintf(expected_down, sizeof(expected_down), ") - %d\n", DEFAULT_VOLUME_STEP);
-
     g_info_rc = 0;
     g_fake_info = "{\"volume\":75,\"muted\":false}\n";
-    g_runner_rc = 0;
     send_http("GET /volume/up HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
     assert(strstr(resp, g_fake_info));
@@ -1120,7 +1078,8 @@ int main(void) {
 
     send_http("POST /volume/down HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
-    assert(strstr(g_last_script, expected_down) != NULL);
+    assert(strstr(resp, g_fake_info));
+    assert(strcmp(g_last_action, "volume/down") == 0 && g_last_amount == DEFAULT_VOLUME_STEP);
 
     send_http("GET /volume/up?amount=25 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
@@ -1128,7 +1087,7 @@ int main(void) {
 
     send_http("POST /volume/down?foo=1&amount=5 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
-    assert(strstr(g_last_script, ") - 5\n") != NULL);
+    assert(g_last_amount == 5 && strstr(resp, g_fake_info));
 
     send_http("GET /volume/up?amount=0 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "400 Bad Request") != NULL);

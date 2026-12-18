@@ -115,7 +115,7 @@ commands that change playback or volume.
 | `/repeat` | Cycle repeat from off to all to one to off | `{"repeat":"all"}` |
 | `/volume` | Read system output volume and mute status | Volume JSON |
 | `/volume/up` | Raise the Mac's output volume | Volume JSON |
-| `/volume/down` | Lower the Mac's output volume | Plain text `ok` |
+| `/volume/down` | Lower the Mac's output volume | Volume JSON |
 
 ```sh
 curl -X POST http://127.0.0.1:8888/play
@@ -127,8 +127,8 @@ The `/volume/up` and `/volume/down` endpoints change the system output by **5 po
 Set `amount` to an integer from 1 to 100 to change the step. The resulting
 volume stays between 0 and 100. An invalid `amount` returns HTTP 400.
 
-`/volume` and `/volume/up` return the Mac's output level and mute status as JSON, for
-example `{"volume":42,"muted":false}`.
+All volume endpoints return the Mac's current output level and mute status
+after any changes. For example, a response might be `{"volume":42,"muted":false}`.
 
 ### Track details
 
