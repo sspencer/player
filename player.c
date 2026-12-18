@@ -698,11 +698,21 @@ static bool matches_bearer(const char *value, const char *token) {
     return diff == 0;
 }
 
+static bool is_allowed_fetch_site(const char *value) {
+    value += strspn(value, " \t");
+    size_t len = strcspn(value, " \t");
+    if (value[len + strspn(value + len, " \t")] != '\0') return false;
+    return (len == 11 && strncasecmp(value, "same-origin", 11) == 0) ||
+           (len == 4 && strncasecmp(value, "none", 4) == 0);
+}
+
 // Split complete lines in place. Only headers before the first blank line count.
 static int read_request(int fd, char *buf, size_t capacity, const char *token) {
     size_t used = 0;
     size_t start = 0;
     bool authorized = false;
+    bool public_root = false;
+    bool cross_site = false;
     while (used < capacity) {
         ssize_t r = read(fd, buf + used, capacity - used);
         if (r < 0) {
@@ -719,13 +729,20 @@ static int read_request(int fd, char *buf, size_t capacity, const char *token) {
             if (used > start && buf[used - 1] == '\r') buf[used - 1] = '\0';
             if (strchr(line, '\r')) return 400;
             if (start == 0) {
+                for (const unsigned char *p = (const unsigned char *)line; *p; p++) {
+                    if (*p < 0x20 || *p >= 0x7f) return 400;
+                }
                 // Only the static browser shell is public. It contains no player data.
-                if (!*token || strncmp(line, "GET / HTTP/", 11) == 0) return 200;
+                public_root = strncmp(line, "GET / HTTP/", 11) == 0;
             } else if (!*line) {
-                return authorized ? 200 : 401;
-            } else if (strncasecmp(line, "Authorization:", 14) == 0) {
+                if (!public_root && cross_site) return 403;
+                if (*token && !public_root && !authorized) return 401;
+                return 200;
+            } else if (*token && strncasecmp(line, "Authorization:", 14) == 0) {
                 if (authorized || !matches_bearer(line + 14, token)) return 401;
                 authorized = true;
+            } else if (strncasecmp(line, "Sec-Fetch-Site:", 15) == 0) {
+                if (!is_allowed_fetch_site(line + 15)) cross_site = true;
             } else if (*line == ' ' || *line == '\t') {
                 return 400;
             }
@@ -881,10 +898,17 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
         log_request(client_ip, "-", "-", 401);
         return;
     }
+    if (status == 403) {
+        send_text(fd, 403, "Forbidden", "forbidden\n");
+        log_request(client_ip, "-", "-", 403);
+        return;
+    }
 
     char method[16] = {0};
     char path[256] = {0};
-    if (status != 200 || sscanf(buf, "%15s %255s", method, path) != 2) {
+    char version[16] = {0};
+    if (status != 200 || sscanf(buf, "%15s %255s %15s", method, path, version) != 3 ||
+        strncmp(version, "HTTP/1.", 7) != 0) {
         send_text(fd, 400, "Bad Request", "bad request\n");
         log_request(client_ip, "-", "-", 400);
         return;
@@ -1328,6 +1352,27 @@ static void test_auth(void) {
                          resp, sizeof(resp), "Secret");
     assert(strstr(resp, "200 OK") && strcmp(g_last_action, "info") == 0);
     assert(!strstr(resp, "Secret"));
+
+    /* Cross-site browser requests (CSRF) and control chars in request line */
+    g_last_action[0] = '\0';
+    send_http("POST /play HTTP/1.1\r\nSec-Fetch-Site: cross-site\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "403 Forbidden") && !*g_last_action);
+    send_http("GET /volume/set?amount=100 HTTP/1.1\r\nSec-Fetch-Site: same-site\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "403 Forbidden") && !*g_last_action);
+    send_http("GET /\x1b[31mplay HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "400 Bad Request") && !*g_last_action);
+    char long_req[320];
+    snprintf(long_req, sizeof(long_req), "GET /%0*d HTTP/1.1\r\n\r\n", 260, 0);
+    send_http(long_req, resp, sizeof(resp));
+    assert(strstr(resp, "400 Bad Request") && !*g_last_action);
+    g_fake_info = "{\"state\":\"playing\",\"position\":0,\"track\":null}\n";
+    send_http("POST /play HTTP/1.1\r\nSec-Fetch-Site: same-origin\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") && strcmp(g_last_action, "play") == 0);
+    send_http("GET /now HTTP/1.1\r\nSec-Fetch-Site: none\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") && strcmp(g_last_action, "now") == 0);
+    char page[sizeof(index_html) + 512];
+    send_http("GET / HTTP/1.1\r\nSec-Fetch-Site: cross-site\r\n\r\n", page, sizeof(page));
+    assert(strstr(page, "200 OK") && strstr(page, "<!doctype html>"));
 }
 
 int main(void) {
