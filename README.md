@@ -25,7 +25,7 @@ make
 In another terminal, check the current track on the default port.
 
 ```sh
-curl http://127.0.0.1:8888/info
+curl http://127.0.0.1:8888/now
 ```
 
 If macOS asks for permission to control Music, allow it to enable playback
@@ -103,9 +103,10 @@ commands that change playback or volume.
 
 | Path | Action | Success response |
 | --- | --- | --- |
+| `/now` | Read the current track without changing playback | Playback JSON |
 | `/info` | Get server details, Music state, and the current track | JSON |
 | `/play` | Toggle between play and pause | Plain text `ok` |
-| `/next` | Skip to the next track and return its summary | JSON |
+| `/next` | Skip to the next track and return its summary | Playback JSON |
 | `/volume/up` | Raise the Mac's output volume | Plain text `ok` |
 | `/volume/down` | Lower the Mac's output volume | Plain text `ok` |
 
@@ -121,11 +122,15 @@ volume stays between 0 and 100. An invalid `amount` returns HTTP 400.
 
 ### Track details
 
-`/next` returns just the new track's title (`name`), artist, album, and
-duration in seconds. Missing fields are `null`.
+Playback responses include the Music player `state`, elapsed `position`, and
+a compact `track` summary. Both `position` and `duration` are in seconds.
+Unavailable values are `null`. When Music is closed, `/now` reports
+`stopped` with a null position and track without opening Music.
 
 ```json
 {
+  "state": "playing",
+  "position": 42.5,
   "track": {
     "name": "Take Five",
     "artist": "The Dave Brubeck Quartet",
@@ -141,7 +146,7 @@ duration in seconds. Missing fields are `null`.
 - `music` includes `running` and any available Music properties, such as `playerState`.
 - `track` includes the same fields as `/next` when available, plus any other metadata Music provides.
 
-Both endpoints return `"track": null` when no current track is available.
+Playback responses and `/info` return `"track": null` when no current track is available.
 When Music is closed, `/info` also returns `music.running` as `false` without
 opening the app.
 

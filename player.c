@@ -81,18 +81,23 @@ static const char *MUSIC_JXA_SCRIPT =
     "delay(0.1);"
     "}"
     "}"
-    "if(!running)return JSON.stringify({music:{running:false},track:null});"
+    "if(!running)return JSON.stringify(action==='info'?{music:{running:false},track:null}:"
+    "{state:'stopped',position:null,track:null});"
     "var track=null;"
     "try{"
     "var tp=m.currentTrack.properties();"
     "if(tp&&Object.keys(tp).length>0){"
-    "if(action==='next'){"
+    "if(action!=='info'){"
     "track={name:clean(tp.name,0),artist:clean(tp.artist,0),"
     "album:clean(tp.album,0),duration:clean(tp.duration,0)};"
     "}else{track=clean(tp,0);}"
     "}"
     "}catch(e){}"
-    "if(action==='next')return JSON.stringify({track:track});"
+    "if(action!=='info'){"
+    "var state=m.playerState(),position=null;"
+    "if(track)try{position=clean(m.playerPosition(),0);}catch(e){}"
+    "return JSON.stringify({state:state,position:position,track:track});"
+    "}"
     "var music={running:true};"
     "try{"
     "var ap=clean(m.properties(),0);"
@@ -434,6 +439,21 @@ static void log_request(const char *client_ip, const char *method, const char *p
     fflush(stdout);
 }
 
+// The same list drives routing and /info discovery.
+static const char *const actions[] = {
+    "info", "now", "next",
+    "play",
+    "volume/up", "volume/down",
+};
+
+static const char *lookup_action(const char *path) {
+    if (path[0] != '/') return NULL;
+    for (size_t i = 0; i < sizeof(actions) / sizeof(actions[0]); i++) {
+        if (strcmp(path + 1, actions[i]) == 0) return actions[i];
+    }
+    return NULL;
+}
+
 static int format_info_prefix(char *prefix, size_t size, const server_info_t *srv) {
     char escaped_host[512];
     json_escape(srv->hostname, escaped_host, sizeof(escaped_host));
@@ -447,18 +467,26 @@ static int format_info_prefix(char *prefix, size_t size, const server_info_t *sr
     time_t now = time(NULL);
     long long uptime = (now >= srv->start_time) ? (long long)(now - srv->start_time) : 0;
 
-    return snprintf(prefix, size,
-                    "{\"server\":{\"port\":%u,\"pid\":%ld,\"hostname\":\"%s\","
-                    "\"uptime_seconds\":%lld,\"started_at\":\"%s\","
-                    "\"endpoints\":[\"/play\",\"/next\",\"/info\",\"/volume/up\",\"/volume/down\"]},",
-                    srv->port, (long)getpid(), escaped_host, uptime, started_at);
+    int n = snprintf(prefix, size,
+                     "{\"server\":{\"port\":%u,\"pid\":%ld,\"hostname\":\"%s\","
+                     "\"uptime_seconds\":%lld,\"started_at\":\"%s\",\"endpoints\":[",
+                     srv->port, (long)getpid(), escaped_host, uptime, started_at);
+    if (n < 0 || (size_t)n >= size) return -1;
+    for (size_t i = 0; i < sizeof(actions) / sizeof(actions[0]); i++) {
+        int len = snprintf(prefix + n, size - n, "%s\"/%s\"", i ? "," : "", actions[i]);
+        if (len < 0 || (size_t)len >= size - n) return -1;
+        n += len;
+    }
+    if (size - n < sizeof("]},")) return -1;
+    memcpy(prefix + n, "]},", sizeof("]},"));
+    return n + 3;
 }
 
 static int handle_json_action(int fd, const server_info_t *srv,
                               music_query_fn query_fn, const char *action) {
-    bool next = strcmp(action, "next") == 0;
+    bool info = strcmp(action, "info") == 0;
     char prefix[1024] = "{";
-    int plen = next ? 1 : format_info_prefix(prefix, sizeof(prefix), srv);
+    int plen = info ? format_info_prefix(prefix, sizeof(prefix), srv) : 1;
     if (plen <= 0 || (size_t)plen >= sizeof(prefix)) {
         send_text(fd, 500, "Internal Server Error", "internal error\n");
         return 500;
@@ -467,8 +495,8 @@ static int handle_json_action(int fd, const server_info_t *srv,
     char *music_json = NULL;
     int code = 200;
     const char *reason = "OK";
-    const char *tail = next
-        ? "\"error\":\"failed to skip track\",\"track\":null}\n"
+    const char *tail = !info
+        ? "\"error\":\"Music command failed\",\"track\":null}\n"
         : "\"music\":{\"running\":false,\"error\":\"failed to query Music app\"},\"track\":null}\n";
     char *trimmed = NULL;
 
@@ -630,15 +658,10 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
         query = q + 1;
     }
 
-    if (strcmp(path, "/info") == 0) {
-        int status = handle_json_action(fd, srv, query_fn, "info");
-        log_request(client_ip, method, path, status);
-        return;
-    }
-
-    if (strcmp(path, "/next") == 0) {
-        int status = handle_json_action(fd, srv, query_fn, "next");
-        log_request(client_ip, method, path, status);
+    const char *action = lookup_action(path);
+    if (!action) {
+        send_text(fd, 404, "Not Found", "not found\n");
+        log_request(client_ip, method, path, 404);
         return;
     }
 
@@ -667,9 +690,9 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
         return;
     }
 
-    if (strcmp(path, "/play") != 0) {
-        send_text(fd, 404, "Not Found", "not found\n");
-        log_request(client_ip, method, path, 404);
+    if (strcmp(action, "play") != 0) {
+        status = handle_json_action(fd, srv, query_fn, action);
+        log_request(client_ip, method, path, status);
         return;
     }
 
@@ -739,7 +762,7 @@ int main(int argc, char **argv) {
         snprintf(srv_info.hostname, sizeof(srv_info.hostname), "unknown");
     }
 
-    fprintf(stdout, "Listening on 0.0.0.0:%u (/play, /next, /info, /volume/up, /volume/down) auth=%s\n",
+    fprintf(stdout, "Listening on 0.0.0.0:%u auth=%s\n",
             srv_info.port, *srv_info.token ? "bearer" : "off");
     fflush(stdout);
 
@@ -878,6 +901,20 @@ static void test_settings(void) {
     assert(srv.port == DEFAULT_PORT && !*srv.token);
 }
 
+static void check_action(const char *action, const char *json) {
+    char req[128], resp[2048];
+    snprintf(req, sizeof(req), "POST /%s HTTP/1.1\r\n\r\n", action);
+    g_fake_info = json;
+    g_last_action[0] = '\0';
+    send_http_with_token(req, resp, sizeof(resp), "Secret");
+    assert(strstr(resp, "401 Unauthorized") && !*g_last_action);
+    send_http(req, resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") && strstr(resp, "Content-Type: application/json"));
+    assert(strcmp(g_last_action, action) == 0);
+    const char *body = strstr(resp, "\r\n\r\n");
+    assert(body && strcmp(body + 4, json) == 0);
+}
+
 static void test_auth(void) {
     server_info_t srv = {0};
     assert(!set_token(&srv, ""));
@@ -935,6 +972,8 @@ int main(void) {
 
     test_settings();
     test_auth();
+    check_action("now", "{\"state\":\"paused\",\"position\":12.5,\"track\":{\"name\":\"Song\"}}\n");
+    check_action("now", "{\"state\":\"stopped\",\"position\":null,\"track\":null}\n");
 
     /* HTTP routing */
     char resp[2048];
@@ -944,7 +983,7 @@ int main(void) {
     assert(strcmp(g_last_script, "tell application \"Music\" to playpause") == 0);
 
     g_info_rc = 0;
-    g_fake_info = "{\"track\":{\"name\":\"Next Song\",\"artist\":\"Next Band\","
+    g_fake_info = "{\"state\":\"playing\",\"position\":0,\"track\":{\"name\":\"Next Song\",\"artist\":\"Next Band\","
                   "\"album\":\"Next Album\",\"duration\":212.5}}\n";
     send_http("POST /next?foo=1 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
@@ -953,9 +992,9 @@ int main(void) {
     const char *body = strstr(resp, "\r\n\r\n");
     assert(body && strcmp(body + 4, g_fake_info) == 0);
 
-    g_fake_info = "{\"track\":null}\n";
+    g_fake_info = "{\"state\":\"stopped\",\"position\":null,\"track\":null}\n";
     send_http("GET /next HTTP/1.1\r\n\r\n", resp, sizeof(resp));
-    assert(strstr(resp, "200 OK") && strstr(resp, "\r\n\r\n{\"track\":null}\n"));
+    assert(strstr(resp, "200 OK") && strstr(resp, g_fake_info));
 
     g_info_rc = -1;
     send_http("POST /next HTTP/1.1\r\n\r\n", resp, sizeof(resp));
@@ -996,7 +1035,11 @@ int main(void) {
     assert(strstr(resp, "500 Internal Server Error") != NULL);
     assert(strstr(resp, "Content-Type: application/json") != NULL);
     assert(strstr(resp, "\"error\":\"failed to query Music app\"") != NULL);
-    assert(strstr(resp, "\"/volume/up\"") != NULL);
+    for (size_t i = 0; i < sizeof(actions) / sizeof(actions[0]); i++) {
+        char quoted[64];
+        snprintf(quoted, sizeof(quoted), "\"/%s\"", actions[i]);
+        assert(strstr(resp, quoted));
+    }
     assert(strstr(resp, "\"/volume/down\"") != NULL);
 
     /* Volume step parsing */
