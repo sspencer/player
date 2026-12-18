@@ -28,6 +28,7 @@ extern char **environ;
 
 typedef struct {
     uint16_t port;
+    struct in_addr bind_addr;
     time_t start_time;
     char hostname[256];
     char token[MAX_TOKEN_BYTES + 1];
@@ -185,8 +186,9 @@ static bool set_token(server_info_t *srv, const char *token) {
 }
 
 /* Fill only settings that weren't supplied on the command line or in the environment. */
-static int read_config(const char *path, server_info_t *srv, bool need_port, bool need_token) {
-    if (!path || !*path || (!need_port && !need_token)) return 0;
+static int read_config(const char *path, server_info_t *srv,
+                       bool need_port, bool need_token, bool need_bind) {
+    if (!path || !*path || (!need_port && !need_token && !need_bind)) return 0;
     FILE *f = fopen(path, "r");
     if (!f) {
         if (errno == ENOENT) return 0;
@@ -197,7 +199,7 @@ static int read_config(const char *path, server_info_t *srv, bool need_port, boo
     char *line = NULL;
     size_t capacity = 0;
     int status = 0;
-    while (need_port || need_token) {
+    while (need_port || need_token || need_bind) {
         ssize_t len = getline(&line, &capacity, f);
         if (len < 0) {
             if (!feof(f)) {
@@ -215,9 +217,10 @@ static int read_config(const char *path, server_info_t *srv, bool need_port, boo
         if (!*p || *p == '#' || *p == ';' || *p == '[') continue;
         char *eq = p + strcspn(p, " \t=:");
         bool token_key = eq - p == 5 && strncasecmp(p, "token", 5) == 0;
+        bool bind_key = eq - p == 4 && strncasecmp(p, "bind", 4) == 0;
         eq += strspn(eq, " \t");
-        if (need_token && token_key && *eq != '=') {
-            fprintf(stderr, "error: expected token = VALUE in %s\n", path);
+        if (((need_token && token_key) || (need_bind && bind_key)) && *eq != '=') {
+            fprintf(stderr, "error: expected %s = VALUE in %s\n", token_key ? "token" : "bind", path);
             status = -1;
             break;
         }
@@ -246,6 +249,13 @@ static int read_config(const char *path, server_info_t *srv, bool need_port, boo
                 break;
             }
             need_token = false;
+        } else if (need_bind && bind_key) {
+            if (inet_pton(AF_INET, val, &srv->bind_addr) != 1) {
+                fprintf(stderr, "error: invalid IPv4 bind address in %s\n", path);
+                status = -1;
+                break;
+            }
+            need_bind = false;
         }
     }
 
@@ -257,6 +267,8 @@ static int read_config(const char *path, server_info_t *srv, bool need_port, boo
 static void print_usage(const char *prog) {
     fprintf(stderr,
             "Usage: %s [-p PORT | --port PORT | --port=PORT | PORT] [-t TOKEN | --token TOKEN | --token=TOKEN]\n"
+            "         [-b IP | --bind IP | --bind=IP]\n"
+            "Bind precedence: CLI > PLAYER_BIND > config bind > 0.0.0.0\n"
             "Config file: ~" CONFIG_REL_PATH "\n"
             "Port precedence: CLI > PLAYER_PORT > config port > %d\n"
             "Token precedence: CLI > PLAYER_TOKEN > config token > authentication off\n"
@@ -268,6 +280,7 @@ static void print_usage(const char *prog) {
 static int resolve_settings(int argc, char **argv, const char *config_path, server_info_t *srv) {
     const char *port = NULL;
     const char *token = NULL;
+    const char *address = NULL;
 
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -290,6 +303,14 @@ static int resolve_settings(int argc, char **argv, const char *config_path, serv
             token = argv[++i];
         } else if (strncmp(arg, "--token=", 8) == 0) {
             token = arg + 8;
+        } else if (strcmp(arg, "-b") == 0 || strcmp(arg, "--bind") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "error: %s requires an IPv4 address\n", arg);
+                return -1;
+            }
+            address = argv[++i];
+        } else if (strncmp(arg, "--bind=", 7) == 0) {
+            address = arg + 7;
         } else if (arg[0] != '-' && !port) {
             port = arg;
         } else {
@@ -305,6 +326,13 @@ static int resolve_settings(int argc, char **argv, const char *config_path, serv
     }
     if (!token) token = getenv("PLAYER_TOKEN");
 
+    if (!address) address = getenv("PLAYER_BIND");
+
+    srv->bind_addr.s_addr = htonl(INADDR_ANY);
+    if (address && inet_pton(AF_INET, address, &srv->bind_addr) != 1) {
+        fprintf(stderr, "error: invalid IPv4 bind address\n");
+        return -1;
+    }
     srv->port = DEFAULT_PORT;
     if (port && !parse_port(port, &srv->port)) {
         fprintf(stderr, "error: invalid port (expected 1-65535)\n");
@@ -315,7 +343,7 @@ static int resolve_settings(int argc, char **argv, const char *config_path, serv
                 MAX_TOKEN_BYTES);
         return -1;
     }
-    return read_config(config_path, srv, !port, !token);
+    return read_config(config_path, srv, !port, !token, !address);
 }
 
 typedef int (*query_fn_t)(const char *action, int amount, char **out_json);
@@ -508,9 +536,9 @@ static int format_info_prefix(char *prefix, size_t size, const server_info_t *sr
     long long uptime = (now >= srv->start_time) ? (long long)(now - srv->start_time) : 0;
 
     int n = snprintf(prefix, size,
-                     "{\"server\":{\"port\":%u,\"pid\":%ld,\"hostname\":\"%s\","
+                     "{\"server\":{\"port\":%u,\"bind\":\"%s\",\"pid\":%ld,\"hostname\":\"%s\","
                      "\"uptime_seconds\":%lld,\"started_at\":\"%s\",\"endpoints\":[",
-                     srv->port, (long)getpid(), escaped_host, uptime, started_at);
+                     srv->port, inet_ntoa(srv->bind_addr), (long)getpid(), escaped_host, uptime, started_at);
     if (n < 0 || (size_t)n >= size) return -1;
     for (size_t i = 0; i < sizeof(actions) / sizeof(actions[0]); i++) {
         int len = snprintf(prefix + n, size - n, "%s\"/%s\"", i ? "," : "", actions[i]);
@@ -745,7 +773,7 @@ int main(int argc, char **argv) {
 
     struct sockaddr_in addr = {0};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_addr = srv_info.bind_addr;
     addr.sin_port = htons(srv_info.port);
 
     if (bind(srv_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
@@ -764,8 +792,8 @@ int main(int argc, char **argv) {
         snprintf(srv_info.hostname, sizeof(srv_info.hostname), "unknown");
     }
 
-    fprintf(stdout, "Listening on 0.0.0.0:%u auth=%s\n",
-            srv_info.port, *srv_info.token ? "bearer" : "off");
+    fprintf(stdout, "Listening on %s:%u auth=%s\n",
+            inet_ntoa(srv_info.bind_addr), srv_info.port, *srv_info.token ? "bearer" : "off");
     fflush(stdout);
 
     // shortcut: single-threaded accept loop with 5s socket timeout; switch to poll/threads if concurrent LAN clients need simultaneous requests.
@@ -832,16 +860,29 @@ static void test_settings(void) {
     assert(fd >= 0);
     FILE *f = fdopen(fd, "w");
     assert(f != NULL);
-    fprintf(f, "# comment\n[server]\n  port = 9123 ; inline\n  Token = File-Key== # inline\n");
+    fprintf(f, "# comment\n[server]\n  port = 9123 ; inline\n  Token = File-Key== # inline\nbind = 127.0.0.1\n");
     fclose(f);
 
+    unsetenv("PLAYER_BIND");
     unsetenv("PLAYER_PORT");
     unsetenv("PLAYER_TOKEN");
     char *none[] = {"player"};
     assert(resolve_settings(1, none, NULL, &srv) == 0);
     assert(srv.port == DEFAULT_PORT && !*srv.token);
+    assert(srv.bind_addr.s_addr == htonl(INADDR_ANY));
     assert(resolve_settings(1, none, tmp, &srv) == 0);
     assert(srv.port == 9123 && strcmp(srv.token, "File-Key==") == 0);
+
+    assert(strcmp(inet_ntoa(srv.bind_addr), "127.0.0.1") == 0);
+    setenv("PLAYER_BIND", "192.0.2.7", 1);
+    assert(resolve_settings(1, none, tmp, &srv) == 0);
+    assert(strcmp(inet_ntoa(srv.bind_addr), "192.0.2.7") == 0);
+    char *local[] = {"player", "--bind=127.0.0.1"};
+    assert(resolve_settings(2, local, tmp, &srv) == 0);
+    assert(strcmp(inet_ntoa(srv.bind_addr), "127.0.0.1") == 0);
+    char *bad_bind[] = {"player", "-b", "300.0.0.1"};
+    assert(resolve_settings(3, bad_bind, tmp, &srv) == -1);
+    unsetenv("PLAYER_BIND");
 
     char *pos[] = {"player", "9500"};
     assert(resolve_settings(2, pos, tmp, &srv) == 0);
