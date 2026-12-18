@@ -249,6 +249,15 @@ seeking, and volume handling. Rebuild with `make` after editing `index.html`.
 The tests use stand-ins for macOS automation, so they leave playback and
 volume unchanged. Run `make clean` to remove the compiled binaries.
 
+## Why Objective-C?
+
+I wanted to be able to skip a track even when the album cover was still
+loading. Since `player` only runs on macOS, I could use Grand Central
+Dispatch to handle those requests independently without adding any
+third-party dependencies. The Objective-C version also built in under a
+second on my Mac mini and packed the server, web page, and scripts into
+one 112 KiB executable.
+
 ## Other implementations
 
 Active development continues in Objective-C on [`master`](https://github.com/sspencer/player/tree/master).
@@ -265,6 +274,7 @@ stays consistent as `master` evolves.
 | C | [`c`](https://github.com/sspencer/player/tree/c) | 1 | 1,537 | 85 KB | ~0.2 s |
 | Go | [`go`](https://github.com/sspencer/player/tree/go) | 7 | 1,962 | 9.8 MB | 0.75 s |
 | Objective-C | [`objc`](https://github.com/sspencer/player/tree/objc) | 9 | 1,038 | 112 KiB | 0.95 s |
+| Odin | [`odin`](https://github.com/sspencer/player/tree/odin) | 8 | 995 | 413 KiB | 3.39 s |
 | Rust | [`rust`](https://github.com/sspencer/player/tree/rust) | 10 | 1,245 | 753 KiB | 3.20 s |
 | Swift | [`swift`](https://github.com/sspencer/player/tree/swift) | 8 | 2,078 | 310 KB + bundle | ~24 s cold, ~4 s incremental |
 | Zig | [`zig`](https://github.com/sspencer/player/tree/zig) | 7 | 977 | 231 KiB | 1.81 s |
@@ -274,11 +284,11 @@ They exclude the shared HTML, Makefiles, and documentation. Zig's total
 includes 749 lines of Zig and 228 lines of JavaScript and AppleScript.
 
 These are individual builds on the Mac mini. Cache state and optimization
-settings varied, so timings are approximate. Go used `go build` and Zig
-used `ReleaseSmall`. Rust used the default release profile after `cargo clean`
-with crates already downloaded. Its count includes `Cargo.toml` and excludes
-the generated lockfile. Swift needs a resource bundle beside the executable.
-The other versions ship as a single file.
+settings varied, so timings are approximate. Go used `go build`, Odin used
+`-o:speed`, and Zig used `ReleaseSmall`. Rust used the default release profile
+after `cargo clean` with crates already downloaded. Its count includes
+`Cargo.toml` and excludes the generated lockfile. Swift needs a resource
+bundle beside the executable. The other versions ship as a single file.
 
 ### Implementation details
 
@@ -287,6 +297,7 @@ The other versions ship as a single file.
 | C | C23 `#embed` | Single-threaded `poll` | Custom assertions with `-DPLAYER_TEST` |
 | Go | `//go:embed index.html` | Concurrent `net/http` handlers | `go test -race -v ./...` (1.36 s) |
 | Objective-C | C23 `#embed` | Grand Central Dispatch and a shared timer | C assertions with a simulated Music backend |
+| Odin | `#load` | Single-threaded `poll` | `odin test . -vet` |
 | Rust | `include_bytes!` | Fixed worker pool and shared event thread | `cargo test --locked` |
 | Swift | Swift Package Manager `.copy` and `Bundle.module` | Single-threaded `poll` | Swift Testing with Command Line Tools framework flags |
 | Zig | `@embedFile` | Single-threaded `poll` | `zig test player.zig -lc` |
