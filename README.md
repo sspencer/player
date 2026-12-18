@@ -4,7 +4,7 @@
 on a phone or computer to see what's playing, skip tracks, or adjust the
 Mac's system volume. Audio plays through the Mac's selected output.
 
-![The player's web page showing a song, playback controls, and the built-in sunset cover](docs/screenshot.jpg)
+![The turntable with marbled vinyl and the built-in sunset cover](docs/screenshot.jpg)
 
 ## Why
 
@@ -57,10 +57,41 @@ volume. The buttons control playback, skipping, shuffle, repeat, mute, and
 full screen where supported. With focus outside the controls, press **Space**
 to play or pause, **←** or **→** to skip, and **M** to mute or unmute.
 
+Choose **Vinyl** or **Cassette** at the top of the page to switch decks
+without interrupting playback. Tap the palette beside the switch to customize
+the active deck. Each browser remembers your deck and its finishes.
+
+### Turntable
+
+Choose a graphite, walnut, or brushed silver base. Marbled and solid colored
+records pick up their color from the album cover. Classic black is also available.
+
 The record spins at 33⅓ rpm while music plays. The needle follows the
 timeline, including when you seek. It lifts when you pause and swings back
-to the outer groove for each new song. The player respects the system’s
-Reduce Motion setting.
+to the outer groove for each new song.
+
+### Cassette
+
+![Sunset cassette with a handwritten label, album sticker, and two reels](docs/cassette.jpg)
+
+Choose Sunset, Lagoon, or Strawberry cream. The label shows the artist and
+album alongside a miniature cover. Tape winds from left to right as the track
+plays. The smaller reel turns faster. Seeking moves the tape, and pausing
+stops both reels. Both decks respect Reduce Motion.
+
+### On the back
+
+Tap the sleeve or cassette to flip it over. Scroll through the album tracks
+and durations, with the current song highlighted. Tap **×** or press **Esc**
+to flip back. The list follows song changes while it's open.
+
+The server looks up tracks on demand. It matches local tracks in the Mac’s
+Music library. For streams or incomplete albums, it can send the numeric
+album ID from Now Playing to Apple's iTunes lookup service after checking
+the song, artist, and album. Listings can be partial. If there's no match,
+the back shows the current song when available.
+
+### Artwork
 
 The page uses the current album cover to color the background and controls.
 When the song changes, it keeps the previous cover briefly while checking for
@@ -78,6 +109,22 @@ Music's own artwork, the server compares image fingerprints and rejects an
 unchanged cover when the album changes. A stream never uses Music's own
 artwork; the page waits for Now Playing to catch up instead.
 
+## Install as a web app
+
+Open the remote in a browser and choose **Install** in a supported desktop
+browser or **Share → Add to Home Screen** on iPhone or iPad. Choose **Open
+as Web App** if offered.
+
+For service worker support, use localhost on the Mac or trusted HTTPS on
+other devices. The built-in server speaks HTTP. For HTTPS on your LAN,
+use a reverse proxy with buffering disabled for `/events`. A plain HTTP
+LAN address still works in a browser tab.
+
+After the first successful load with the service worker, the interface can
+reopen offline and will try to reconnect. Playback controls and live data
+need a connection to the Mac. Only the page, manifest, and icons go into
+the offline cache.
+
 ## Configuration
 
 `player` reads these settings at startup. The optional config file is
@@ -87,7 +134,7 @@ artwork; the page waits for Now Playing to catch up instead.
 | --- | --- | --- | --- | --- |
 | `PLAYER_BIND` | IPv4 address to listen on | `-b IP`, `--bind IP`, or `--bind=IP` | `bind = 127.0.0.1` | `0.0.0.0` |
 | `PLAYER_PORT` | HTTP listening port (1–65535) | `-p 9000`, `--port 9000`, `--port=9000`, or `9000` | `port = 9000` | `8888` |
-| `PLAYER_TOKEN` | Bearer token required on every endpoint (1–1024 characters) | `-t TOKEN`, `--token TOKEN`, or `--token=TOKEN` | `token = TOKEN` | Unset (authentication off) |
+| `PLAYER_TOKEN` | Bearer token required on every API endpoint (1–1024 characters) | `-t TOKEN`, `--token TOKEN`, or `--token=TOKEN` | `token = TOKEN` | Unset (authentication off) |
 
 For each setting, command-line options take precedence over environment
 variables, then the config file, then the default. For example, running
@@ -123,9 +170,10 @@ config file.
 ### Optional authentication
 
 Configure a token to require an `Authorization: Bearer <token>` header on
-every API endpoint, including `/events`, `/artwork`, and `/info`. The static
-page at `/` remains public so it can ask for the token. It keeps the token
-in memory until you reload or close the page.
+every API endpoint, including `/events`, `/artwork`, `/album`, and `/info`.
+The page, manifest, icons, and service worker remain public so the app can
+open and ask for the token. The page keeps the token in memory until you
+reload or close it.
 
 For example, generate a random token and start the server in the background
 on port 8888.
@@ -164,6 +212,7 @@ commands that change playback or volume.
 | `/now` | Read the current track without changing playback | Playback JSON |
 | `/events` | Subscribe to live player updates | `text/event-stream` |
 | `/artwork` | Get the current cover, or HTTP 404 if unavailable | JPEG, PNG, GIF, or WebP |
+| `/album` | Read the current album’s track list | Album JSON |
 | `/info` | Get server details, Music state, and the current track | JSON |
 | `/play` | Start or resume playback | Playback JSON |
 | `/pause` | Pause playback | Playback JSON |
@@ -229,6 +278,11 @@ Unavailable values are `null`. When Music is closed, `/now` reports
 }
 ```
 
+`/album` returns `album`, `source`, and a `tracks` array, plus `current`
+(song title) and `artist` when available. Each track can include `disc`,
+`number`, `name`, and `duration` in seconds. An empty array means no listing
+was available. See [On the back](#on-the-back) for data sources.
+
 `/info` reports the current track without skipping. It returns three fields.
 
 - `server` includes the version, hostname, bind address, port, process ID,
@@ -242,6 +296,8 @@ opening the app.
 
 ## Development
 
+See [Player ideas](IDEAS.md) for implemented features and future experiments.
+
 The Makefile compiles the Objective-C sources with automatic reference
 counting and links Foundation. `Settings.m` resolves startup options.
 `Server.m` handles HTTP requests and uses one dispatch timer to publish
@@ -250,7 +306,7 @@ and checks artwork against the requested track. Playback and volume changes
 are serialized separately from artwork downloads.
 
 Run `make test` to check configuration, authentication, HTTP routing, SSE,
-seeking, and volume handling. Rebuild with `make` after editing `index.html`.
+seeking, and volume handling. Rebuild with `make` after editing the page, scripts, or assets in `web/`.
 The tests use stand-ins for macOS automation, so they leave playback and
 volume unchanged. Run `make clean` to remove the compiled binaries.
 
