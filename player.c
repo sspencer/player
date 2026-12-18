@@ -20,6 +20,7 @@
 
 extern char **environ;
 
+#define PLAYER_VERSION "1.0.0"
 #define DEFAULT_PORT 8888
 #define DEFAULT_VOLUME_STEP 5
 #define CONFIG_REL_PATH "/.config/player/config.ini"
@@ -268,6 +269,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr,
             "Usage: %s [-p PORT | --port PORT | --port=PORT | PORT] [-t TOKEN | --token TOKEN | --token=TOKEN]\n"
             "         [-b IP | --bind IP | --bind=IP]\n"
+            "         [--help | --version]\n"
             "Bind precedence: CLI > PLAYER_BIND > config bind > 0.0.0.0\n"
             "Config file: ~" CONFIG_REL_PATH "\n"
             "Port precedence: CLI > PLAYER_PORT > config port > %d\n"
@@ -276,7 +278,7 @@ static void print_usage(const char *prog) {
             prog, DEFAULT_PORT);
 }
 
-/* Returns 0 on success, 1 on help requested, -1 on error. */
+/* Returns 0 on success, 1 on help or version requested, -1 on error. */
 static int resolve_settings(int argc, char **argv, const char *config_path, server_info_t *srv) {
     const char *port = NULL;
     const char *token = NULL;
@@ -284,7 +286,10 @@ static int resolve_settings(int argc, char **argv, const char *config_path, serv
 
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
-        if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
+        if (strcmp(arg, "--version") == 0) {
+            puts("player " PLAYER_VERSION);
+            return 1;
+        } else if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
             print_usage(argv[0]);
             return 1;
         } else if (strcmp(arg, "-p") == 0 || strcmp(arg, "--port") == 0) {
@@ -536,7 +541,7 @@ static int format_info_prefix(char *prefix, size_t size, const server_info_t *sr
     long long uptime = (now >= srv->start_time) ? (long long)(now - srv->start_time) : 0;
 
     int n = snprintf(prefix, size,
-                     "{\"server\":{\"port\":%u,\"bind\":\"%s\",\"pid\":%ld,\"hostname\":\"%s\","
+                     "{\"server\":{\"version\":\"" PLAYER_VERSION "\",\"port\":%u,\"bind\":\"%s\",\"pid\":%ld,\"hostname\":\"%s\","
                      "\"uptime_seconds\":%lld,\"started_at\":\"%s\",\"endpoints\":[",
                      srv->port, inet_ntoa(srv->bind_addr), (long)getpid(), escaped_host, uptime, started_at);
     if (n < 0 || (size_t)n >= size) return -1;
@@ -1071,6 +1076,7 @@ int main(void) {
     assert(strstr(resp, "200 OK") != NULL);
     assert(strstr(resp, "Content-Type: application/json") != NULL);
     assert(strstr(resp, "\"hostname\":\"test-mac\"") != NULL);
+    assert(strstr(resp, "\"version\":\"" PLAYER_VERSION "\""));
     assert(strstr(resp, "\"playerState\":\"playing\"") != NULL);
     assert(strstr(resp, "\"track\":{\"name\":\"Song\",\"artist\":\"Band\",\"album\":\"Album\",\"duration\":212.5}"));
 

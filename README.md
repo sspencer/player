@@ -31,6 +31,8 @@ curl http://127.0.0.1:8888/now
 If macOS asks for permission to control Music, allow it to enable playback
 commands. Press **Ctrl+C** in the server terminal to stop `player`.
 
+Use `./player --version` to print the version or `./player --help` to list options.
+
 ## Configuration
 
 `player` reads these settings at startup. The optional config file is
@@ -162,7 +164,8 @@ Unavailable values are `null`. When Music is closed, `/now` reports
 
 `/info` reports the current track without skipping. It returns three fields.
 
-- `server` includes the hostname, bind address, port, process ID, start time, uptime, and endpoint list.
+- `server` includes the version, hostname, bind address, port, process ID,
+  start time, uptime, and endpoint list.
 - `music` includes `running` and any available Music properties, such as `playerState`.
 - `track` includes the same fields as `/next` when available, plus any other metadata Music provides.
 
