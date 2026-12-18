@@ -2,7 +2,7 @@
 
 ## Playback and library
 
-- [ ] Show upcoming songs in an Up Next panel when Music exposes the queue.
+- [x] Show the next song when Music exposes the queue or playlist order.
 - [ ] Browse recently played tracks and replay a favorite.
 - [ ] Mark a song as a favorite from the remote.
 - [ ] Browse and start playlists on the Mac.

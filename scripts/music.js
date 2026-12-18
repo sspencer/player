@@ -1,3 +1,41 @@
+// Read only the following item. Music may expose just the current song,
+// especially for radio. Never skip ahead to discover what comes next.
+function nextUp(m, song, playback) {
+  if (!song || !song.name || playback.state === "stopped") return null;
+  function entry(name, artist, source) {
+    return name ? {name:name, artist:artist || null, source:source} : null;
+  }
+  if (playback.repeat === "one") return entry(song.name, song.artist, "repeat");
+  try {
+    ObjC.import("AppKit");
+    $.NSBundle.bundleWithPath("/System/Library/PrivateFrameworks/MediaRemote.framework").load;
+    var items = $.NSClassFromString("MRNowPlayingRequest").localPlaybackQueue.contentItems;
+    if (items.count >= 2) {
+      function field(index, key) {
+        var info = items.objectAtIndex(index).nowPlayingInfo;
+        return ObjC.unwrap(info.objectForKey("kMRMediaRemoteNowPlayingInfo" + key));
+      }
+      if (field(0, "Title") === song.name && field(0, "Artist") === song.artist &&
+          field(0, "Album") === song.album && field(1, "Title"))
+        return entry(field(1, "Title"), field(1, "Artist"), "queue");
+    }
+  } catch (e) {}
+
+  // Music's track index is one-based. Check the identity at that position
+  // before using playlist order, which can differ from a manually edited queue.
+  if (playback.shuffle !== false || !song.persistentID || !(song.index > 0)) return null;
+  try {
+    var tracks = m.currentPlaylist.tracks;
+    if (tracks[song.index-1].persistentID() !== song.persistentID) return null;
+    var index = song.index, count = tracks.length;
+    if (index === count && playback.repeat === "all") index = 0;
+    if (index >= count) return null;
+    var next = tracks[index].properties();
+    if (next.enabled !== false) return entry(next.name, next.artist, "playlist");
+  } catch (e) {}
+  return null;
+}
+
 function run(argv) {
   var action = argv && argv.length > 0 ? argv[0] : "info";
   function clean(v, d) {
@@ -97,14 +135,15 @@ function run(argv) {
     listing.tracks.sort(function(a,b) { return a.disc-b.disc || a.number-b.number; });
     return JSON.stringify(listing);
   }
-  function snapshot(state, position, track, id) {
+  function snapshot(state, position, track, song) {
     var data = { state: state, position: position, track: track };
     if (action === "events") {
-      data.id = id;
+      data.id = (song && (song.persistentID || song.id)) || null;
       try {
         data.shuffle = running && m.shuffleEnabled();
         data.repeat = running ? m.songRepeat() : "off";
       } catch (e) {}
+      data.nextUp = nextUp(m, song, data);
       try {
         var app = Application.currentApplication();
         app.includeStandardAdditions = true;
@@ -181,12 +220,7 @@ function run(argv) {
       try {
         position = clean(m.playerPosition(), 0);
       } catch (e) {}
-    return snapshot(
-      state,
-      position,
-      track,
-      (tp && (tp.persistentID || tp.id)) || null,
-    );
+    return snapshot(state, position, track, tp);
   }
   var music = { running: true };
   try {

@@ -108,6 +108,11 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.22)}
 .level button{width:40px;flex-shrink:0}
 .level svg{width:20px;height:20px}
 .level input{min-width:0}
+.upcoming{margin-top:clamp(10px,2.4vh,26px);border-top:1px solid #ffffff26;padding-top:clamp(10px,2vh,20px)}
+.upcoming h2{color:var(--accent);font-size:11px;text-transform:uppercase;letter-spacing:.2em;font-weight:650}
+.upcoming small{font-size:11px;font-weight:500;letter-spacing:normal;text-transform:none;color:var(--quiet)}
+.upcoming p{margin-top:5px;font-size:clamp(15px,1.25vw,19px);color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nextTitle{color:#fffaf7;font-weight:600}
 #percent{min-width:38px;text-align:right}
 #notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#211f23f5;padding:12px 22px;border-radius:24px;font-size:14px;box-shadow:0 6px 24px #0004;max-width:90vw;text-align:center;z-index:2}
 dialog{color:white;border:1px solid #ffffff25;border-radius:24px;padding:32px;background:#211c20f2;width:min(390px,90vw);box-shadow:0 30px 80px #0006}
@@ -387,6 +392,10 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
    <button id="mute" aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><use href="#sound"/></svg></button>
    <input type="range" min="0" max="100" value="0" id="volume" aria-label="System volume" disabled>
    <span id="percent">–</span>
+  </div>
+  <div class="upcoming" id="upcoming" hidden>
+   <h2>Next up <small id="nextSource"></small></h2>
+   <p id="nextLine"><span id="nextTitle"></span><span id="nextArtist"></span></p>
   </div>
  </section>
 </main>
@@ -823,15 +832,23 @@ function showVolume(value) {
   progress(volume,value);
   put('percent',value+'%');
 }
+function showNext(next) {
+  $('upcoming').hidden=!current.track || current.state==='stopped';
+  put('nextTitle',next?.name || '');
+  put('nextArtist',next ? (next.artist ? ' by '+next.artist : '') : 'Next song unavailable');
+  put('nextSource',next?.source==='playlist'?'· Playlist order':next?.source==='repeat'?'· Repeat one':'');
+  $('nextLine').title=$('nextLine').textContent;
+}
 function render(data) {
+  if(!('nextUp' in data) && ('shuffle' in data || 'repeat' in data)) showNext(null);
   if('state' in data) {
     const changed=metadata(data.track)!==metadata(current.track);
-    if(changed || (data.id!=null && current.id!=null && data.id!==current.id)) {
-      trackVersion++;
-    }
+    const newTrack=changed || (data.id!=null && current.id!=null && data.id!==current.id);
+    if(newTrack) trackVersion++;
     cueArm(data);
     updateCover(data);
     current={...current,...data};
+    if('nextUp' in data || newTrack || data.state==='stopped') showNext(data.nextUp);
     lastUpdate=performance.now();
     const t=data.track, playing=data.state==='playing';
     put('tapeArtist',t?.artist||'Player');
@@ -871,7 +888,7 @@ function connection(live) {
   document.body.classList.toggle('live',live);
   const host=location.hostname;
   put('device',live?(['127.0.0.1','localhost'].includes(host)?'Local Mac':host.replace(/\.local$/,'')):'Reconnecting');
-  if(!live) { put('state','Reconnecting'); document.body.classList.remove('playing'); }
+  if(!live) { $('upcoming').hidden=true; put('state','Reconnecting'); document.body.classList.remove('playing'); }
 }
 function askForToken() {
   if(token) put('prompt','That token didn’t work. Please try again.');

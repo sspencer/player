@@ -81,6 +81,15 @@ running. Tap the cover to see the track list instantly. In Vinyl and Cassette
 modes, tap the palette to customize the deck. Each browser remembers your
 display mode and finishes.
 
+**Next up** shows the next song and artist below the volume control. When
+Music exposes only the current song, the player can use the following
+entry in an unshuffled playlist if it is enabled and the current position
+can be verified.
+These previews are labeled **Playlist order** because manually queued songs
+can take precedence. Repeat One shows the current song again. For radio,
+shuffle, and other sources without a reliable preview, the player shows
+“Next song unavailable.”
+
 ### Turntable
 
 Choose a graphite, walnut, or brushed silver base. Marbled and solid colored
@@ -279,6 +288,9 @@ curl -N http://127.0.0.1:8888/events
 
 The web player reads the stream with `fetch` so it can supply the bearer
 header. It reconnects automatically if the connection drops.
+
+The `nextUp` field is either `null` or an object with `name`, `artist`, and
+`source` (`queue`, `playlist`, or `repeat`). Reading it never advances playback.
 
 Each snapshot includes `uiVersion`, a fingerprint of the embedded page,
 service worker, manifest, and icons. If it differs from the open page’s
