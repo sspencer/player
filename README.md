@@ -50,6 +50,20 @@ commands. Press **Ctrl+C** in the server terminal to stop `player`.
 
 Use `./player --version` to print the version or `./player --help` to list options.
 
+## Terminal remote
+
+The [Go terminal client](terminal/) controls the same Mac from another
+computer over the LAN. With Go 1.26 or newer, run these commands from the
+repository root, substituting your Mac’s hostname or IP address.
+
+```sh
+cd terminal
+go run . http://mac-mini.local:8888
+```
+
+The client is a separate Go module. Building the Mac server still requires
+only the Apple tools.
+
 ## Web player
 
 Drag the timeline to seek or the volume slider to change the Mac's system
