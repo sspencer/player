@@ -1,19 +1,21 @@
 # player
 
-`player` is a small HTTP server for macOS. Use it to check what's playing in
-Music, control playback, skip tracks, or adjust your Mac's system
-volume from a script or another device.
+`player` is a small web remote and HTTP API for the macOS Music app. Open it
+on a phone or computer to see what's playing, skip tracks, or adjust the
+Mac's system volume. Audio plays through the Mac's selected output.
 
 **Run it only on a trusted network.** By default the server listens on all IPv4
 interfaces (`0.0.0.0`). Anyone who can reach the port can read track and
 server details, control playback, and change the system volume. You can
-[require a shared token](#optional-authentication) for all requests.
+[require a shared token](#optional-authentication) for live updates, artwork,
+and controls.
 
 ## Quick start
 
 You'll need macOS with the Music app, `make`, and a C11 compiler. The Xcode
-Command Line Tools provide the build tools. At runtime, `player` uses the
-system's `/usr/bin/osascript`.
+Command Line Tools provide the build tools. The build uses `xxd` to embed
+`index.html` in the executable. At runtime, `player` uses the system's
+`/usr/bin/osascript`.
 
 Build and start the server from the repository root.
 
@@ -22,7 +24,11 @@ make
 ./player
 ```
 
-In another terminal, check the current track on the default port.
+Open **[http://127.0.0.1:8888/](http://127.0.0.1:8888/)** on the Mac. From
+another device on the same network, replace `127.0.0.1` with the Mac's LAN
+address. If you configured a token, enter it when prompted.
+
+You can also check the current track from another terminal.
 
 ```sh
 curl http://127.0.0.1:8888/now
@@ -32,6 +38,24 @@ If macOS asks for permission to control Music, allow it to enable playback
 commands. Press **Ctrl+C** in the server terminal to stop `player`.
 
 Use `./player --version` to print the version or `./player --help` to list options.
+
+## Web player
+
+Drag the timeline to seek or the volume slider to change the Mac's system
+volume. The buttons control playback, skipping, shuffle, repeat, mute, and
+full screen where supported. With focus outside the controls, press **Space**
+to play or pause, **←** or **→** to skip, and **M** to mute or unmute.
+
+The page uses the current album cover to color the background and controls.
+When the song changes, it resets to a locally drawn sunset and matching
+colors while it checks for a new cover. It retries twice if the cover is
+missing or unreadable. No external artwork service is involved.
+
+Music sometimes returns the previous album's image for a new song. The
+server compares image fingerprints and rejects an unchanged cover when the
+album changes. On a radio stream with no playlist, the first image after
+server startup may already be stale, so the sunset stays until the server
+sees the image change.
 
 ## Configuration
 
@@ -78,8 +102,12 @@ config file.
 ### Optional authentication
 
 Configure a token to require an `Authorization: Bearer <token>` header on
-every endpoint, including `/info`. For example, generate a random token and
-start the server in the background on port 8888.
+every API endpoint, including `/events`, `/artwork`, and `/info`. The static
+page at `/` remains public so it can ask for the token. It keeps the token
+in memory until you reload or close the page.
+
+For example, generate a random token and start the server in the background
+on port 8888.
 
 ```sh
 export PLAYER_TOKEN="$(openssl rand -hex 32)"
@@ -113,6 +141,8 @@ commands that change playback or volume.
 | Path | Action | Success response |
 | --- | --- | --- |
 | `/now` | Read the current track without changing playback | Playback JSON |
+| `/events` | Subscribe to live player updates | `text/event-stream` |
+| `/artwork` | Get the current cover, or HTTP 404 if unavailable | JPEG, PNG, GIF, or WebP |
 | `/info` | Get server details, Music state, and the current track | JSON |
 | `/play` | Start or resume playback | Playback JSON |
 | `/pause` | Pause playback | Playback JSON |
@@ -120,6 +150,7 @@ commands that change playback or volume.
 | `/toggle` | Toggle between play and pause | Playback JSON |
 | `/next` | Skip to the next track and return its summary | Playback JSON |
 | `/previous` | Go back one track | Playback JSON |
+| `/seek?position=42` | Jump to a position in whole seconds from the start | Playback JSON |
 | `/shuffle` | Toggle shuffle | `{"shuffle":true}` |
 | `/repeat` | Cycle repeat from off to all to one to off | `{"repeat":"all"}` |
 | `/volume` | Read system output volume and mute status | Volume JSON |
@@ -141,6 +172,21 @@ The result stays between 0 and 100. `/volume/set` requires an integer
 
 All volume endpoints, including `/mute`, return the Mac's current output level and mute status
 after any changes. For example, a response might be `{"volume":42,"muted":false}`.
+
+### Live updates
+
+`/events` sends a JSON snapshot in each server-sent event. The snapshot
+includes the playback fields below, the track ID, shuffle and repeat modes,
+and system volume and mute status when available. Up to 16 streams share
+one check of Music about every two seconds. Commands trigger an earlier
+update. The server stops checking once all listeners disconnect.
+
+```sh
+curl -N http://127.0.0.1:8888/events
+```
+
+The web player reads the stream with `fetch` so it can supply the bearer
+header. It reconnects automatically if the connection drops.
 
 ### Track details
 
@@ -175,6 +221,7 @@ opening the app.
 
 ## Development
 
-Run `make test` to check port configuration, authentication, HTTP routing, and volume handling.
+Run `make test` to check configuration, authentication, HTTP routing, SSE,
+seeking, and volume handling. Rebuild with `make` after editing `index.html`.
 The tests use stand-ins for macOS automation, so they leave playback and
 volume unchanged. Run `make clean` to remove the compiled binaries.

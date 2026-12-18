@@ -3,7 +3,9 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdbool.h>
@@ -18,6 +20,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "index_html.h"
+
 extern char **environ;
 
 #define PLAYER_VERSION "1.0.0"
@@ -25,6 +29,9 @@ extern char **environ;
 #define DEFAULT_VOLUME_STEP 5
 #define CONFIG_REL_PATH "/.config/player/config.ini"
 #define MAX_INFO_BYTES (256 * 1024)
+#define MAX_ART_BYTES (12 * 1024 * 1024)
+#define MAX_STREAMS 16
+#define MAX_PENDING 16
 #define MAX_TOKEN_BYTES 1024
 
 typedef struct {
@@ -68,6 +75,29 @@ static const char *VOLUME_SCRIPT =
     "return \"{\\\"volume\\\":\" & (levelValue as text) & \",\\\"muted\\\":\" & (mutedValue as text) & \"}\"\n"
     "end run";
 
+// NSAppleScript gives us the original image bytes without paths or temporary files.
+static const char *ARTWORK_SCRIPT =
+    "function run(){"
+    "var m=Application('Music');"
+    "if(!m.running())return;"
+    "function identity(p){return JSON.stringify([p.persistentID||p.id,p.name,p.artist,p.album]);}"
+    "var p=m.currentTrack.properties();"
+    "var radio=false;"
+    "if(p.class==='urlTrack'){"
+    "    try{radio=!m.currentPlaylist.id();}catch(e){radio=true;}"
+    "}"
+    "ObjC.import('AppKit');"
+    "var src='tell application \"Music\" to return raw data of artwork 1 of current track';"
+    "var data=$.NSAppleScript.alloc.initWithSource(src).executeAndReturnError(null).data;"
+    "if(!data.length||identity(p)!==identity(m.currentTrack.properties()))return;"
+    "var id=p.persistentID||p.id||'';"
+    "var album=JSON.stringify([p.albumArtist||p.artist,p.album||p.name]);"
+    "var header=id+'\\n'+(radio?'R':'T')+album+'\\n';"
+    "var out=$.NSFileHandle.fileHandleWithStandardOutput;"
+    "out.writeData($(header).dataUsingEncoding($.NSUTF8StringEncoding));"
+    "out.writeData(data);"
+    "}";
+
 static const char *MUSIC_JXA_SCRIPT =
     "function run(argv){"
     "var action=argv&&argv.length>0?argv[0]:'info';"
@@ -96,6 +126,21 @@ static const char *MUSIC_JXA_SCRIPT =
     "var m=Application('Music');"
     "var running=false;"
     "try{running=m.running();}catch(e){}"
+    "function snapshot(state,position,track,id){"
+    "var data={state:state,position:position,track:track};"
+    "if(action==='events'){"
+    "    data.id=id;"
+    "    try{data.shuffle=running&&m.shuffleEnabled();"
+    "        data.repeat=running?m.songRepeat():'off';}catch(e){}"
+    "    try{var app=Application.currentApplication();app.includeStandardAdditions=true;"
+    "        var v=app.getVolumeSettings();data.volume=v.outputVolume;data.muted=v.outputMuted;}catch(e){}"
+    "}"
+    "return JSON.stringify(data);"
+    "}"
+    "if(action==='seek'){"
+    "    if(!running)throw Error('Music is closed');"
+    "    m.playerPosition=Number(argv[1]);"
+    "}"
     "if(action==='play'){m.play();running=true;}"
     "if(action==='pause'&&running)m.pause();"
     "if(action==='resume'&&running&&m.playerState()==='paused')m.play();"
@@ -121,8 +166,8 @@ static const char *MUSIC_JXA_SCRIPT =
     "delay(0.1);"
     "}"
     "}"
-    "if(!running)return JSON.stringify(action==='info'?{music:{running:false},track:null}:"
-    "{state:'stopped',position:null,track:null});"
+    "if(!running)return action==='info'?JSON.stringify({music:{running:false},track:null}):"
+    "snapshot('stopped',null,null,null);"
     "var track=null;"
     "try{"
     "var tp=m.currentTrack.properties();"
@@ -136,7 +181,7 @@ static const char *MUSIC_JXA_SCRIPT =
     "if(action!=='info'){"
     "var state=m.playerState(),position=null;"
     "if(track)try{position=clean(m.playerPosition(),0);}catch(e){}"
-    "return JSON.stringify({state:state,position:position,track:track});"
+    "return snapshot(state,position,track,tp&&(tp.persistentID||tp.id)||null);"
     "}"
     "var music={running:true};"
     "try{"
@@ -358,8 +403,10 @@ static bool is_volume_action(const char *action) {
 }
 
 #ifndef PLAYER_TEST
-static int run_query(const char *action, int amount, char **out_json) {
-    *out_json = NULL;
+static int run_script(const char *action, int amount, char **output, size_t *length) {
+    *output = NULL;
+    bool artwork = strcmp(action, "artwork") == 0;
+    size_t limit = artwork ? MAX_ART_BYTES : MAX_INFO_BYTES;
     int pipefd[2];
     if (pipe(pipefd) != 0) {
         return -1;
@@ -380,7 +427,7 @@ static int run_query(const char *action, int amount, char **out_json) {
     char value[16];
     snprintf(value, sizeof(value), "%d", amount);
     char *argv[] = {"osascript", "-l", volume ? "AppleScript" : "JavaScript", "-e",
-                    (char *)(volume ? VOLUME_SCRIPT : MUSIC_JXA_SCRIPT), "--",
+                    (char *)(volume ? VOLUME_SCRIPT : artwork ? ARTWORK_SCRIPT : MUSIC_JXA_SCRIPT), "--",
                     (char *)action, value, NULL};
     int spawn_rc = posix_spawn(&pid, "/usr/bin/osascript", &actions, NULL, argv, environ);
     posix_spawn_file_actions_destroy(&actions);
@@ -401,9 +448,9 @@ static int run_query(const char *action, int amount, char **out_json) {
 
     for (;;) {
         if (len + 1 >= cap) {
-            if (cap >= MAX_INFO_BYTES) break;
+            if (cap >= limit) break;
             size_t next_cap = cap * 2;
-            if (next_cap > MAX_INFO_BYTES) next_cap = MAX_INFO_BYTES;
+            if (next_cap > limit) next_cap = limit;
             char *tmp = realloc(buf, next_cap);
             if (!tmp) {
                 free(buf);
@@ -435,13 +482,18 @@ static int run_query(const char *action, int amount, char **out_json) {
             return -1;
         }
     }
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 || len == limit - 1) {
         free(buf);
         return -1;
     }
 
-    *out_json = buf;
+    *output = buf;
+    if (length) *length = len;
     return 0;
+}
+
+static int run_query(const char *action, int amount, char **out_json) {
+    return run_script(action, amount, out_json, NULL);
 }
 #endif
 
@@ -465,11 +517,14 @@ static void send_response(int fd, int code, const char *reason,
                      "%s"
                      "Content-Type: %s\r\n"
                      "Content-Length: %zu\r\n"
+                     "Cache-Control: no-store\r\n"
+                     "X-Content-Type-Options: nosniff\r\n"
+                     "X-Frame-Options: DENY\r\n"
                      "Connection: close\r\n"
                      "\r\n",
                      code, reason, code == 401 ? "WWW-Authenticate: Bearer\r\n" : "",
                      content_type, body_len);
-    if (n <= 0) return;
+    if (n <= 0 || (size_t)n >= sizeof(hdr)) return;
     write_all(fd, hdr, (size_t)n);
     if (body_len > 0) {
         write_all(fd, body, body_len);
@@ -507,15 +562,9 @@ static void log_request(const char *client_ip, const char *method, const char *p
 
 // The same list drives routing and /info discovery.
 static const char *const actions[] = {
-    "info", "now", "next",
-    "play",
-    "previous",
-    "pause",
-    "resume",
-    "toggle",
-    "shuffle",
-    "repeat",
-    "volume",
+    "info", "now", "events", "artwork",
+    "play", "pause", "resume", "toggle", "next", "previous", "seek",
+    "shuffle", "repeat", "volume",
     "volume/up", "volume/down", "volume/set", "mute",
 };
 
@@ -670,7 +719,8 @@ static int read_request(int fd, char *buf, size_t capacity, const char *token) {
             if (used > start && buf[used - 1] == '\r') buf[used - 1] = '\0';
             if (strchr(line, '\r')) return 400;
             if (start == 0) {
-                if (!*token) return 200;
+                // Only the static browser shell is public. It contains no player data.
+                if (!*token || strncmp(line, "GET / HTTP/", 11) == 0) return 200;
             } else if (!*line) {
                 return authorized ? 200 : 401;
             } else if (strncasecmp(line, "Authorization:", 14) == 0) {
@@ -683,6 +733,131 @@ static int read_request(int fd, char *buf, size_t capacity, const char *token) {
         }
     }
     return 400;
+}
+
+static const char *image_type(const unsigned char *data, size_t len) {
+    if (len < 12) return NULL;
+    if (!memcmp(data, "\xff\xd8\xff", 3)) return "image/jpeg";
+    if (!memcmp(data, "\x89PNG\r\n\x1a\n", 8)) return "image/png";
+    if (!memcmp(data, "GIF8", 4)) return "image/gif";
+    if (!memcmp(data, "RIFF", 4) && !memcmp(data + 8, "WEBP", 4)) return "image/webp";
+    return NULL;
+}
+
+// Music can keep returning the last cover on a radio station, even after
+// currentTrack and its artwork's parent both point to a different album.
+typedef struct {
+    uint64_t image;
+    uint64_t album;
+    bool verified;
+} cover_t;
+
+static uint64_t fingerprint(const char *bytes, size_t n) {
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (size_t i = 0; i < n; i++) {
+        hash ^= (unsigned char)bytes[i];
+        hash *= UINT64_C(1099511628211);
+    }
+    return hash;
+}
+
+static bool accept_cover(cover_t *last, uint64_t image, uint64_t album, bool radio) {
+    if (last->image == image && last->album) {
+        // A retry must not turn a rejected image into a valid one.
+        if (last->verified) return last->album == album;
+        if (radio) return false;
+    }
+    // On an unanchored stream the initial image may predate the current
+    // song. Wait for a change in the actual bytes before using its colors.
+    bool verified = !radio || last->album != 0;
+    *last = (cover_t){image, album, verified};
+    return verified;
+}
+
+static int send_artwork(int fd, const char *query) {
+    static cover_t last;
+    char *data = NULL;
+    size_t length = 0;
+#ifndef PLAYER_TEST
+    run_script("artwork", 0, &data, &length);
+#endif
+    // Private script output is two metadata lines followed by the original bytes.
+    const char *type = NULL;
+    char *id_end = data ? memchr(data, '\n', length) : NULL;
+    char *album_end = id_end ? memchr(id_end + 1, '\n', (data + length) - (id_end + 1)) : NULL;
+    if (album_end && album_end > id_end + 2) {
+        *id_end = '\0';
+        const char *bytes = album_end + 1;
+        size_t size = (data + length) - bytes;
+        bool matches = !query || (strncmp(query, "id=", 3) == 0 && !strcmp(query + 3, data));
+        if (matches) type = image_type((const unsigned char *)bytes, size);
+        if (type) {
+            uint64_t album = fingerprint(id_end + 2, album_end - (id_end + 2));
+            if (accept_cover(&last, fingerprint(bytes, size), album, id_end[1] == 'R'))
+                send_response(fd, 200, "OK", type, bytes, size);
+            else type = NULL;
+        }
+    }
+    if (!type) send_text(fd, 404, "Not Found", "no artwork\n");
+    free(data);
+    return type ? 200 : 404;
+}
+
+// Share one Music query across all browsers. Never queue data for a slow client.
+static int streams[MAX_STREAMS];
+static size_t stream_count;
+static int64_t next_update;
+
+static int subscribe(int fd) {
+    static const char headers[] = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+        "Cache-Control: no-cache, no-store\r\nX-Accel-Buffering: no\r\n"
+        "Connection: close\r\n\r\n: connected\n\n";
+    int stream = stream_count < MAX_STREAMS ? dup(fd) : -1;
+    if (stream < 0 || fcntl(stream, F_SETFD, FD_CLOEXEC) < 0 ||
+        fcntl(stream, F_SETFL, O_NONBLOCK) < 0) {
+        if (stream >= 0) close(stream);
+        send_text(fd, 503, "Service Unavailable", "stream unavailable\n");
+        return 503;
+    }
+    if (write(stream, headers, sizeof(headers) - 1) != (ssize_t)sizeof(headers) - 1) {
+        close(stream);
+        return 503;
+    }
+    streams[stream_count++] = stream;
+    next_update = 0;
+    return 200;
+}
+
+static void publish_state(query_fn_t query_fn) {
+    char *json = NULL;
+    const char *data = "{\"error\":\"Music unavailable\"}";
+    if (query_fn("events", 0, &json) == 0 && json) {
+        char *line = trim(json);
+        if (*line == '{' && !strpbrk(line, "\r\n")) data = line;
+    }
+    size_t size = strlen(data) + sizeof("data: \n\n");
+    char *frame = malloc(size);
+    if (frame) {
+        int n = snprintf(frame, size, "data: %s\n\n", data);
+        for (size_t i = stream_count; i > 0; i--) {
+            int fd = streams[i - 1];
+            if (write(fd, frame, (size_t)n) != n) {
+                close(fd);
+                streams[i - 1] = streams[--stream_count];
+            }
+        }
+        free(frame);
+    }
+    free(json);
+}
+
+static bool parse_position(const char *query, int *seconds) {
+    if (!query || strncmp(query, "position=", 9) != 0) return false;
+    const char *value = query + 9;
+    size_t len = strlen(value);
+    if (!len || len > 8 || strspn(value, "0123456789") != len) return false;
+    *seconds = (int)strtol(value, NULL, 10);
+    return true;
 }
 
 static void handle_client(int fd, const char *client_ip, const server_info_t *srv,
@@ -721,6 +896,12 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
         query = q + 1;
     }
 
+    if (strcmp(path, "/") == 0 && strcmp(method, "GET") == 0) {
+        send_response(fd, 200, "OK", "text/html; charset=utf-8",
+                      (const char *)index_html, index_html_len);
+        log_request(client_ip, method, path, 200);
+        return;
+    }
     const char *action = lookup_action(path);
     if (!action) {
         send_text(fd, 404, "Not Found", "not found\n");
@@ -736,11 +917,30 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
         return;
     }
 
-    status = handle_json_action(fd, srv, query_fn, action, amount);
+    if (strcmp(action, "seek") == 0 && !parse_position(query, &amount)) {
+        send_text(fd, 400, "Bad Request", "invalid position\n");
+        log_request(client_ip, method, path, 400);
+        return;
+    }
+    if (strcmp(action, "events") == 0) {
+        status = subscribe(fd);
+    } else if (strcmp(action, "artwork") == 0) {
+        status = send_artwork(fd, query);
+    } else {
+        status = handle_json_action(fd, srv, query_fn, action, amount);
+        if (strcmp(action, "info") && strcmp(action, "now") && strcmp(action, "volume"))
+            next_update = 0;
+    }
     log_request(client_ip, method, path, status);
 }
 
 #ifndef PLAYER_TEST
+static int64_t millis(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
 int main(int argc, char **argv) {
     char config_path[1024] = {0};
     const char *home = getenv("HOME");
@@ -801,23 +1001,63 @@ int main(int argc, char **argv) {
             inet_ntoa(srv_info.bind_addr), srv_info.port, *srv_info.token ? "bearer" : "off");
     fflush(stdout);
 
-    // shortcut: single-threaded accept loop with 5s socket timeout; switch to poll/threads if concurrent LAN clients need simultaneous requests.
+    fcntl(srv_fd, F_SETFD, FD_CLOEXEC);
+    // Browsers may open speculative connections. Wait for their first byte
+    // alongside the listener so an idle connection never stalls the stream.
+    struct pollfd pending[MAX_PENDING + 1] = {{.fd = srv_fd, .events = POLLIN}};
+    int64_t expires[MAX_PENDING + 1];
+    size_t count = 1;
     while (!g_stop) {
-        struct sockaddr_in client_addr = {0};
-        socklen_t client_len = sizeof(client_addr);
-        int client = accept(srv_fd, (struct sockaddr *)&client_addr, &client_len);
+        int64_t now = millis();
+        if (stream_count && now >= next_update) {
+            publish_state(run_query);
+            now = millis();
+            next_update = now + 2000;
+        }
+        int timeout = stream_count ? (int)(next_update - now) : -1;
+        for (size_t i = 1; i < count; i++) {
+            int left = expires[i] > now ? (int)(expires[i] - now) : 0;
+            if (timeout < 0 || left < timeout) timeout = left;
+        }
+        if (poll(pending, count, timeout) < 0) {
+            if (errno == EINTR) continue;
+            perror("poll");
+            break;
+        }
+        now = millis();
+        for (size_t i = count - 1; i > 0; i--) {
+            if (!pending[i].revents && now < expires[i]) continue;
+            int fd = pending[i].fd;
+            if (pending[i].revents & POLLIN) {
+                struct sockaddr_in peer;
+                socklen_t len = sizeof(peer);
+                char ip[INET_ADDRSTRLEN] = "-";
+                if (!getpeername(fd, (struct sockaddr *)&peer, &len))
+                    inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip));
+                handle_client(fd, ip, &srv_info, run_query);
+            }
+            close(fd);
+            pending[i] = pending[--count];
+            expires[i] = expires[count];
+        }
+        if (!(pending[0].revents & POLLIN)) continue;
+        int client = accept(srv_fd, NULL, NULL);
         if (client < 0) {
             if (errno == EINTR) continue;
             perror("accept");
             break;
         }
-        char client_ip[INET_ADDRSTRLEN] = "-";
-        inet_ntop(AF_INET, &client_addr.sin_addr, client_ip, sizeof(client_ip));
-        handle_client(client, client_ip, &srv_info, run_query);
-        close(client);
+        if (count == sizeof(pending) / sizeof(*pending)) {
+            close(client);
+            continue;
+        }
+        fcntl(client, F_SETFD, FD_CLOEXEC);
+        pending[count] = (struct pollfd){.fd = client, .events = POLLIN};
+        expires[count++] = millis() + 5000;
     }
 
-    close(srv_fd);
+    while (stream_count) close(streams[--stream_count]);
+    while (count) close(pending[--count].fd);
     return 0;
 }
 #else
@@ -844,13 +1084,24 @@ static void send_http_with_token(const char *req, char *resp, size_t resp_size, 
     assert(set_token(&srv, token));
     int sv[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    // Both ends run synchronously here. Buffer the full page until read().
+    if (resp_size > 8192) {
+        int capacity = (int)resp_size * 2;
+        assert(setsockopt(sv[1], SOL_SOCKET, SO_SNDBUF, &capacity, sizeof(capacity)) == 0);
+        assert(setsockopt(sv[0], SOL_SOCKET, SO_RCVBUF, &capacity, sizeof(capacity)) == 0);
+    }
     assert(write(sv[0], req, strlen(req)) == (ssize_t)strlen(req));
     assert(shutdown(sv[0], SHUT_WR) == 0);
     handle_client(sv[1], "127.0.0.1", &srv, fake_query);
     close(sv[1]);
-    ssize_t n = read(sv[0], resp, resp_size - 1);
-    assert(n >= 0);
-    resp[n] = '\0';
+    size_t used = 0;
+    while (used < resp_size - 1) {
+        ssize_t n = read(sv[0], resp + used, resp_size - 1 - used);
+        assert(n >= 0);
+        if (!n) break;
+        used += (size_t)n;
+    }
+    resp[used] = '\0';
     close(sv[0]);
 }
 
@@ -958,6 +1209,64 @@ static void check_action(const char *action, const char *json) {
     assert(body && strcmp(body + 4, json) == 0);
 }
 
+static void test_browser(void) {
+    cover_t last = {0};
+    assert(accept_cover(&last, 100, 1, false));
+    assert(accept_cover(&last, 100, 1, true));   // Another track on the same album
+    assert(!accept_cover(&last, 100, 2, true));  // Previous album's bytes
+    assert(!accept_cover(&last, 100, 2, true));  // Still stale on retry
+    assert(accept_cover(&last, 200, 2, true));   // Late artwork
+    assert(accept_cover(&last, 200, 2, true));
+    last = (cover_t){0};
+    assert(!accept_cover(&last, 100, 1, true));  // Unknown initial radio image
+    assert(!accept_cover(&last, 100, 1, true));
+    assert(accept_cover(&last, 200, 1, true));
+
+    char resp[4096];
+    char page[sizeof(index_html) + 512];
+    send_http_with_token("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", page, sizeof(page), "Secret");
+    assert(strstr(page, "200 OK") && strstr(page, "text/html") && strstr(page, "<!doctype html>"));
+    assert(!strstr(page, "Secret") && strstr(page, "</html>"));
+    send_http_with_token("POST /seek?position=5 HTTP/1.1\r\n\r\n", resp, sizeof(resp), "Secret");
+    assert(strstr(resp, "401 Unauthorized"));
+    send_http_with_token("GET /events HTTP/1.1\r\n\r\n", resp, sizeof(resp), "Secret");
+    assert(strstr(resp, "401 Unauthorized") && !stream_count);
+    send_http_with_token("GET /artwork HTTP/1.1\r\n\r\n", resp, sizeof(resp), "Secret");
+    assert(strstr(resp, "401 Unauthorized"));
+    send_http("GET /artwork HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "404 Not Found"));
+    assert(!strcmp(image_type((const unsigned char *)"\x89PNG\r\n\x1a\nxxxx", 12), "image/png"));
+    assert(!image_type((const unsigned char *)"<html></html>", 13));
+
+    server_info_t srv = {.token = "Secret"};
+    int sv[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    const char req[] = "GET /events HTTP/1.1\r\nAuthorization: Bearer Secret\r\n\r\n";
+    assert(write(sv[0], req, sizeof(req) - 1) == (ssize_t)sizeof(req) - 1);
+    handle_client(sv[1], "127.0.0.1", &srv, fake_query);
+    close(sv[1]);
+    assert(stream_count == 1);
+    ssize_t n = read(sv[0], resp, sizeof(resp) - 1);
+    assert(n > 0);
+    resp[n] = '\0';
+    assert(strstr(resp, "text/event-stream"));
+    g_fake_info = "{\"state\":\"playing\"}\n";
+    publish_state(fake_query);
+    assert(!strcmp(g_last_action, "events"));
+    n = read(sv[0], resp, sizeof(resp) - 1);
+    assert(n > 0);
+    resp[n] = '\0';
+    assert(!strcmp(resp, "data: {\"state\":\"playing\"}\n\n"));
+    send_http("POST /seek?position=42 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") && !strcmp(g_last_action, "seek") && g_last_amount == 42);
+    send_http("POST /seek?position=-1 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "400 Bad Request"));
+    send_http("POST /seek HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "400 Bad Request"));
+    close(sv[0]);
+    close(streams[--stream_count]);
+}
+
 static void test_auth(void) {
     server_info_t srv = {0};
     assert(!set_token(&srv, ""));
@@ -1015,6 +1324,7 @@ int main(void) {
     assert(!parse_port("", &p));
 
     test_settings();
+    test_browser();
     test_auth();
     check_action("now", "{\"state\":\"paused\",\"position\":12.5,\"track\":{\"name\":\"Song\"}}\n");
     check_action("now", "{\"state\":\"stopped\",\"position\":null,\"track\":null}\n");
