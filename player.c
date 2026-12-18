@@ -51,6 +51,8 @@ static const char *VOLUME_SCRIPT =
     "    if v < 0 then set v to 0\n"
     "    if v > 100 then set v to 100\n"
     "    set volume output volume v\n"
+    "else if cmd is \"volume/set\" then\n"
+    "    set volume output volume amount\n"
     "end if\n"
     "set settingsRecord to get volume settings\n"
     "set levelValue to (output volume of settingsRecord) as integer\n"
@@ -475,7 +477,7 @@ static const char *const actions[] = {
     "shuffle",
     "repeat",
     "volume",
-    "volume/up", "volume/down",
+    "volume/up", "volume/down", "volume/set",
 };
 
 static const char *lookup_action(const char *path) {
@@ -570,38 +572,27 @@ static int handle_json_action(int fd, const server_info_t *srv,
     return code;
 }
 
-static bool parse_volume_step(const char *query, int *out) {
+static bool parse_volume_amount(const char *query, bool absolute, int *out) {
+    bool found = false;
     *out = DEFAULT_VOLUME_STEP;
-    if (!query || !*query) {
-        return true;
-    }
-    const char *p = query;
-    while (*p) {
-        const char *amp = strchr(p, '&');
-        size_t len = amp ? (size_t)(amp - p) : strlen(p);
+    for (const char *p = query; p && *p; ) {
+        size_t len = strcspn(p, "&");
+        if (len == 6 && strncmp(p, "amount", 6) == 0) return false;
         if (len >= 7 && strncmp(p, "amount=", 7) == 0) {
-            const char *val = p + 7;
-            size_t vlen = len - 7;
-            if (vlen == 0 || vlen > 3) {
-                return false;
-            }
+            if (found || len == 7 || len > 10) return false;
             int n = 0;
-            for (size_t i = 0; i < vlen; i++) {
-                if (!isdigit((unsigned char)val[i])) {
-                    return false;
-                }
-                n = n * 10 + (val[i] - '0');
+            for (size_t i = 7; i < len; i++) {
+                if (!isdigit((unsigned char)p[i])) return false;
+                n = n * 10 + (p[i] - '0');
             }
-            if (n < 1 || n > 100) {
-                return false;
-            }
+            if (n > 100 || (!absolute && n == 0)) return false;
             *out = n;
-            return true;
+            found = true;
         }
-        if (!amp) break;
-        p = amp + 1;
+        p += len;
+        if (*p) p++;
     }
-    return true;
+    return found || !absolute;
 }
 
 static bool matches_bearer(const char *value, const char *token) {
@@ -699,8 +690,8 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
     }
 
     int amount = 0;
-    if ((strcmp(action, "volume/up") == 0 || strcmp(action, "volume/down") == 0) &&
-        !parse_volume_step(query, &amount)) {
+    if (strncmp(action, "volume/", 7) == 0 &&
+        !parse_volume_amount(query, strcmp(action, "volume/set") == 0, &amount)) {
         send_text(fd, 400, "Bad Request", "invalid volume amount\n");
         log_request(client_ip, method, path, 400);
         return;
@@ -1056,17 +1047,38 @@ int main(void) {
 
     /* Volume step parsing */
     int step = 0;
-    assert(parse_volume_step(NULL, &step) && step == DEFAULT_VOLUME_STEP);
-    assert(parse_volume_step("", &step) && step == DEFAULT_VOLUME_STEP);
-    assert(parse_volume_step("foo=1", &step) && step == DEFAULT_VOLUME_STEP);
-    assert(parse_volume_step("amount=1", &step) && step == 1);
-    assert(parse_volume_step("amount=100", &step) && step == 100);
-    assert(parse_volume_step("foo=1&amount=25&bar=2", &step) && step == 25);
-    assert(!parse_volume_step("amount=", &step));
-    assert(!parse_volume_step("amount=0", &step));
-    assert(!parse_volume_step("amount=101", &step));
-    assert(!parse_volume_step("amount=-5", &step));
-    assert(!parse_volume_step("amount=abc", &step));
+    assert(parse_volume_amount(NULL, false, &step) && step == DEFAULT_VOLUME_STEP);
+    assert(parse_volume_amount("", false, &step) && step == DEFAULT_VOLUME_STEP);
+    assert(parse_volume_amount("foo=1", false, &step) && step == DEFAULT_VOLUME_STEP);
+    assert(parse_volume_amount("amount=1", false, &step) && step == 1);
+    assert(parse_volume_amount("amount=100", false, &step) && step == 100);
+    assert(parse_volume_amount("foo=1&amount=25&bar=2", false, &step) && step == 25);
+    assert(!parse_volume_amount("amount=", false, &step));
+    assert(!parse_volume_amount("amount=0", false, &step));
+    assert(!parse_volume_amount("amount=101", false, &step));
+    assert(!parse_volume_amount("amount=-5", false, &step));
+    assert(!parse_volume_amount("amount=abc", false, &step));
+
+    /* Absolute volume requires exactly one amount, including zero. */
+    const char *bad_amounts[] = {"", "?amount", "?amount=", "?amount=101",
+                                 "?amount=-1", "?amount=1.2", "?amount=0&amount=50"};
+    g_last_action[0] = '\0';
+    for (size_t i = 0; i < sizeof(bad_amounts) / sizeof(bad_amounts[0]); i++) {
+        char req[128];
+        snprintf(req, sizeof(req), "POST /volume/set%s HTTP/1.1\r\n\r\n", bad_amounts[i]);
+        send_http(req, resp, sizeof(resp));
+        assert(strstr(resp, "400 Bad Request") && !*g_last_action);
+    }
+    g_info_rc = 0;
+    for (int i = 0; i <= 100; i += 50) {
+        char req[128], json[80];
+        snprintf(req, sizeof(req), "POST /volume/set?amount=%d HTTP/1.1\r\n\r\n", i);
+        snprintf(json, sizeof(json), "{\"volume\":%d,\"muted\":false}\n", i);
+        g_fake_info = json;
+        send_http(req, resp, sizeof(resp));
+        assert(strstr(resp, "200 OK") && strstr(resp, json));
+        assert(strcmp(g_last_action, "volume/set") == 0 && g_last_amount == i);
+    }
 
     /* /volume/up and /volume/down */
     g_info_rc = 0;
