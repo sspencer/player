@@ -243,10 +243,38 @@ volume unchanged. Run `make clean` to remove the compiled binaries.
 
 ## Other implementations
 
-As an experiment comparing languages and build setups for a small macOS-only
-utility, this repository also includes full rewrites on two other branches:
+I rewrote the same Music remote in several languages to see how the choice
+of language affects build time, executable size, and the amount of code.
+Each version serves the same web page.
 
-- [`go`](https://github.com/sspencer/player/tree/go) — Go using the standard library (`net/http`, `//go:embed`, `go test -race`)
-- [`swift`](https://github.com/sspencer/player/tree/swift) — Swift 6 using Swift Package Manager and Swift Testing
+### Size and build time
 
-![Side-by-side comparison of the C, Swift, and Go implementations](docs/comparison.png)
+| Language | Branch | Files | Lines | Executable | Build time |
+| --- | --- | ---: | ---: | ---: | ---: |
+| C | [`master`](https://github.com/sspencer/player/tree/master) | 1 | 1,537 | 85 KB | ~0.2 s |
+| Go | [`go`](https://github.com/sspencer/player/tree/go) | 7 | 1,962 | 9.8 MB | 0.75 s |
+| Swift | [`swift`](https://github.com/sspencer/player/tree/swift) | 8 | 2,078 | 310 KB + bundle | ~24 s cold, ~4 s incremental |
+| Zig | [`zig`](https://github.com/sspencer/player/tree/zig) | 7 | 977 | 231 KiB | 1.81 s |
+
+Counts include tests, automation scripts, and language-specific manifests.
+They exclude the shared HTML, Makefiles, and documentation. Zig's total
+includes 749 lines of Zig and 228 lines of JavaScript and AppleScript.
+
+These are individual builds on the Mac mini. Cache state and optimization
+settings varied, so timings are approximate. Go used `go build` and Zig
+used `ReleaseSmall`. Swift needs a resource bundle beside the executable.
+The other versions ship as a single file.
+
+### Implementation details
+
+| Language | Web page | Request handling | Tests |
+| --- | --- | --- | --- |
+| C | C23 `#embed` | Single-threaded `poll` | Custom assertions with `-DPLAYER_TEST` |
+| Go | `//go:embed index.html` | Concurrent `net/http` handlers | `go test -race -v ./...` (1.36 s) |
+| Swift | Swift Package Manager `.copy` and `Bundle.module` | Single-threaded `poll` | Swift Testing with Command Line Tools framework flags |
+| Zig | `@embedFile` | Single-threaded `poll` | `zig test player.zig -lc` |
+
+The difference in request handling is easiest to notice when artwork loads
+slowly. Go can handle playback controls while the cover downloads. The
+single-threaded servers finish the artwork request before handling another
+command.
