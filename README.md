@@ -47,15 +47,16 @@ full screen where supported. With focus outside the controls, press **Space**
 to play or pause, **←** or **→** to skip, and **M** to mute or unmute.
 
 The page uses the current album cover to color the background and controls.
-When the song changes, it resets to a locally drawn sunset and matching
-colors while it checks for a new cover. It retries twice if the cover is
-missing or unreadable. No external artwork service is involved.
+When the song changes, it keeps the previous cover briefly while checking for
+a new one, then falls back to a locally drawn sunset and matching colors if no
+cover arrives. It retries a few times if the cover is missing or unreadable.
+No external artwork service is involved.
 
 Music sometimes returns the previous album's image for a new song. The
 server compares image fingerprints and rejects an unchanged cover when the
-album changes. On a radio stream with no playlist, the first image after
-server startup may already be stale, so the sunset stays until the server
-sees the image change.
+album changes. On a radio stream with no playlist, if an album never receives
+new artwork bytes, the server also waits for a change on the next album before
+accepting it.
 
 ## Configuration
 

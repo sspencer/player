@@ -179,7 +179,7 @@ const $ = id => document.getElementById(id);
 const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 const seek = $('seek'), volume = $('volume'), login = $('login');
 let token = '', connected = false, current = {}, lastUpdate = 0;
-let coverKey = '', coverUrl = '', noticeTimer, stream, retryArt, coverRequest;
+let coverKey = '', coverUrl = '', noticeTimer, stream, retryArt, fallbackArt, coverRequest;
 const editing = new Set();
 
 // A small, locally drawn sleeve for radio, missing artwork, or an idle player.
@@ -275,10 +275,9 @@ function theme(image) {
   style.setProperty('--wash',mix(.84,14));
   style.setProperty('--ink',mix(.12,10));
 }
-function resetCover() {
-  clearTimeout(retryArt);
-  coverRequest?.abort();
-  coverKey='';
+function clearCover() {
+  clearTimeout(fallbackArt);
+  fallbackArt=null;
   const art=$('art');
   art.hidden=true;
   art.removeAttribute('src');
@@ -287,6 +286,11 @@ function resetCover() {
   for (const prop of ['--accent','--wash','--ink']) document.body.style.removeProperty(prop);
   if(coverUrl) URL.revokeObjectURL(coverUrl);
   coverUrl='';
+}
+function stopCover() {
+  clearTimeout(retryArt);
+  coverRequest?.abort();
+  coverKey='';
 }
 async function loadCover(id,signal,attempt=0) {
   if(signal.aborted) return;
@@ -301,27 +305,36 @@ async function loadCover(id,signal,attempt=0) {
     image.src=url;
     await image.decode();
     if(signal.aborted) return;
+    clearTimeout(fallbackArt);
+    fallbackArt=null;
+    const prev=coverUrl;
     theme(image);
     $('art').src=coverUrl=url;
     $('art').hidden=false;
     $('blur').src=url;
+    if(prev) URL.revokeObjectURL(prev);
   } catch {
-    // Stay on the illustrated sleeve while Music catches up with the song.
-    if(!signal.aborted && attempt<2)
-      retryArt=setTimeout(()=>loadCover(id,signal,attempt+1),attempt===0?2500:7500);
+    // Stay on the current or illustrated sleeve while Music catches up with the song.
+    const delays=[2500,7500,15000,30000];
+    if(!signal.aborted && attempt<delays.length)
+      retryArt=setTimeout(()=>loadCover(id,signal,attempt+1),delays[attempt]);
   }
   finally { if(url && url!==coverUrl) URL.revokeObjectURL(url); }
 }
 function updateCover(data) {
   const metadata=t=>t&&JSON.stringify([t.name,t.album,t.artist,t.duration]);
   const key=metadata(data.track);
+  if(!key) { stopCover(); clearCover(); return; }
   // Skip responses can arrive before the event with the track's identifier.
-  // Remove all traces of the old sleeve as soon as the song changes.
-  if(coverKey && (!key || key!==metadata(current.track))) resetCover();
-  if(!key || !('id' in data)) return;
+  if(coverKey && key!==metadata(current.track)) {
+    stopCover();
+    if(coverUrl && !fallbackArt) fallbackArt=setTimeout(clearCover,4000);
+  }
+  if(!('id' in data)) return;
   const next=JSON.stringify([data.id,key]);
   if(next===coverKey) return;
-  if(coverKey) resetCover();
+  stopCover();
+  if(coverUrl && !fallbackArt) fallbackArt=setTimeout(clearCover,4000);
   coverKey=next;
   coverRequest=new AbortController();
   loadCover(data.id,coverRequest.signal);
