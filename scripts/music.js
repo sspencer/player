@@ -44,6 +44,59 @@ function run(argv) {
   try {
     running = m.running();
   } catch (e) {}
+  // Fetch the listing only when the listener turns the sleeve over.
+  if (action === "album") {
+    var listing = {album: "", tracks: [], source: ""};
+    if (!running) return JSON.stringify(listing);
+    var song = m.currentTrack.properties();
+    listing.album = song.album || "";
+    listing.current = song.name;
+    listing.artist = song.artist;
+    if (!listing.album) return JSON.stringify(listing);
+
+    // Keep local metadata on this Mac. Match compilations by album artist.
+    if (song.class !== "urlTrack") {
+      try {
+        var matches = m.libraryPlaylists[0].tracks.whose({album: listing.album})();
+        var artist = song.albumArtist || song.artist;
+        matches.forEach(function (item) {
+          var p = item.properties();
+          if ((p.albumArtist || p.artist) !== artist && !(song.compilation && p.compilation)) return;
+          listing.tracks.push({name:p.name, number:p.trackNumber, disc:p.discNumber, duration:p.duration});
+        });
+        listing.source = "Library";
+      } catch (e) {}
+    }
+    if (song.class === "urlTrack" || listing.tracks.length < (song.trackCount || 0)) {
+      try {
+        ObjC.import("AppKit");
+        $.NSBundle.bundleWithPath("/System/Library/PrivateFrameworks/MediaRemote.framework").load;
+        var info = $.NSClassFromString("MRNowPlayingRequest").localNowPlayingItem.nowPlayingInfo;
+        function get(key) {
+          return ObjC.unwrap(info.objectForKey("kMRMediaRemoteNowPlayingInfo" + key));
+        }
+        var id = get("AlbumiTunesStoreAdamIdentifier");
+        if (get("Title") === song.name && get("Artist") === song.artist &&
+            get("Album") === song.album && /^[1-9][0-9]*$/.test(String(id))) {
+          var url = $.NSURL.URLWithString("https://itunes.apple.com/lookup?id=" + id + "&entity=song");
+          var req = $.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(url, 0, 4);
+          var bytes = $.NSURLConnection.sendSynchronousRequestReturningResponseError(req, null, null);
+          var result = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(bytes, $.NSUTF8StringEncoding)));
+          var tracks = result.results.filter(function (r) {
+            return r.kind === "song" && r.collectionId === id && r.trackName;
+          }).map(function (r) {
+            return {name:r.trackName, number:r.trackNumber, disc:r.discNumber, duration:r.trackTimeMillis / 1000};
+          });
+          if (tracks.length > listing.tracks.length) {
+            listing.tracks = tracks;
+            listing.source = "Apple Music";
+          }
+        }
+      } catch (e) {}
+    }
+    listing.tracks.sort(function(a,b) { return a.disc-b.disc || a.number-b.number; });
+    return JSON.stringify(listing);
+  }
   function snapshot(state, position, track, id) {
     var data = { state: state, position: position, track: track };
     if (action === "events") {

@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Player – Music Remote",
+  "short_name": "Player",
+  "description": "Control Music on your Mac from a turntable or cassette deck.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#171317",
+  "theme_color": "#171317",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

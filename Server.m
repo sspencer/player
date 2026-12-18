@@ -7,6 +7,35 @@ static const unsigned char page[] = {
 #embed "index.html"
 };
 
+static const unsigned char manifest[] = {
+#embed "web/manifest.webmanifest"
+};
+static const unsigned char worker[] = {
+#embed "web/sw.js"
+};
+static const unsigned char smallIcon[] = {
+#embed "web/icon-192.png"
+};
+static const unsigned char largeIcon[] = {
+#embed "web/icon-512.png"
+};
+
+// The public shell must load before the user can enter a bearer token.
+static NSDictionary *publicAssets(void) {
+    static NSDictionary *assets;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        assets = @{
+            @"/": @[@"text/html; charset=utf-8", [NSData dataWithBytes:page length:sizeof page]],
+            @"/manifest.webmanifest": @[@"application/manifest+json", [NSData dataWithBytes:manifest length:sizeof manifest]],
+            @"/sw.js": @[@"text/javascript", [NSData dataWithBytes:worker length:sizeof worker]],
+            @"/icon-192.png": @[@"image/png", [NSData dataWithBytes:smallIcon length:sizeof smallIcon]],
+            @"/icon-512.png": @[@"image/png", [NSData dataWithBytes:largeIcon length:sizeof largeIcon]],
+        };
+    });
+    return assets;
+}
+
 static NSData *utf8(NSString *s) {
     return [s dataUsingEncoding:NSUTF8StringEncoding];
 }
@@ -113,7 +142,7 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
                     ![words[2] hasPrefix:@"HTTP/1."]) return 400;
                 self.method = words[0];
                 NSString *target = words[1];
-                publicPage = [_method isEqual:@"GET"] && [target isEqual:@"/"];
+                publicPage = [_method isEqual:@"GET"] && publicAssets()[target] != nil;
                 NSRange split = [target rangeOfString:@"?"];
                 self.path = split.location == NSNotFound ? target : [target substringToIndex:split.location];
                 if (split.location != NSNotFound) self.query = [target substringFromIndex:NSMaxRange(split)];
@@ -161,7 +190,7 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
         _info = @{@"version":PLAYER_VERSION, @"bind":settings.bind, @"port":@(settings.port),
                   @"pid":@(getpid()), @"hostname":NSProcessInfo.processInfo.hostName,
                   @"started_at":timestamp(NSDate.date),
-                  @"endpoints":@[@"/info", @"/now", @"/events", @"/artwork", @"/play", @"/pause",
+                  @"endpoints":@[@"/info", @"/now", @"/events", @"/artwork", @"/album", @"/play", @"/pause",
                       @"/resume", @"/toggle", @"/next", @"/previous", @"/seek", @"/shuffle",
                       @"/repeat", @"/volume", @"/volume/up", @"/volume/down", @"/volume/set", @"/mute"]};
     }
@@ -220,8 +249,8 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     NSString *path = request.path;
     BOOL get = [request.method isEqual:@"GET"];
     if (!get && ![request.method isEqual:@"POST"]) return fail(fd, 405, @"method not allowed");
-    if (get && [path isEqual:@"/"])
-        return respond(fd, 200, @"text/html; charset=utf-8", [NSData dataWithBytes:page length:sizeof page]);
+    NSArray *asset = get ? publicAssets()[path] : nil;
+    if (asset) return respond(fd, 200, asset[0], asset[1]);
     if (![_info[@"endpoints"] containsObject:path]) return fail(fd, 404, @"not found");
     if ([path isEqual:@"/events"]) return [self subscribe:fd];
     if ([path isEqual:@"/artwork"]) {
@@ -251,7 +280,7 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     } else {
         if (!body) body = [action hasPrefix:@"volume"] || [action isEqual:@"mute"]
             ? @{@"error":@"volume command failed"} : @{@"error":@"Music command failed", @"track":NSNull.null};
-        if (![action isEqual:@"now"] && ![action isEqual:@"volume"]) [self refresh];
+        if (![action isEqual:@"album"] && ![action isEqual:@"now"] && ![action isEqual:@"volume"]) [self refresh];
     }
     return respond(fd, status, @"application/json", json(body));
 }

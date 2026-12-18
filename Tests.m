@@ -108,6 +108,9 @@ static void testAuth(void) {
     Server *s = [[Server alloc] initWithSettings:parse(@[@"-t",@"Secret"], @{}) music:music];
     NSString *page = [NSString stringWithContentsOfFile:@"index.html" encoding:NSUTF8StringEncoding error:nil];
     assert(page.length && [get(s, @"/") hasSuffix:page]);
+    assert([body(get(s, @"/manifest.webmanifest"))[@"display"] isEqual:@"standalone"]);
+    assert([get(s, @"/sw.js") containsString:@"text/javascript"]);
+    assert([exchange(s, @"POST /sw.js HTTP/1.1\r\n\r\n") containsString:@"401 Unauthorized"]);
     for (NSString *headers in @[@"", @"Authorization: Bearer secret\r\n", @"Authorization: Basic Secret\r\n",
         @"X-Authorization: Bearer Secret\r\n", @"\r\nAuthorization: Bearer Secret\r\n",
         @"Authorization: Bearer Secret\r\nAuthorization: Bearer Secret\r\n"]) {
@@ -116,7 +119,7 @@ static void testAuth(void) {
         assert([response containsString:@"401 Unauthorized"] && [response containsString:@"WWW-Authenticate: Bearer"]);
         assert(![response containsString:@"Secret"]);
     }
-    for (NSString *target in @[@"/events", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5"])
+    for (NSString *target in @[@"/events", @"/album", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5"])
         assert([get(s, target) containsString:@"401 Unauthorized"]);
     assert([exchange(s, @"GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\n") containsString:@"400 Bad Request"]);
     assert([exchange(s, @"GET /play HTTP/1.1\r\nSec-Fetch-Site: same-site\r\n\r\n") containsString:@"403 Forbidden"]);
@@ -131,7 +134,7 @@ static void testCommands(void) {
     FakeMusic *music = [FakeMusic new];
     Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
     NSDictionary *info = body(get(s, @"/info"))[@"server"];
-    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 18);
+    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 19);
     for (NSString *path in info[@"endpoints"]) {
         if ([path isEqual:@"/events"] || [path isEqual:@"/artwork"]) continue;
         NSString *query = [path isEqual:@"/seek"] ? @"?position=42" :
