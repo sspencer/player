@@ -114,6 +114,7 @@ commands that change playback or volume.
 | `/shuffle` | Toggle shuffle | `{"shuffle":true}` |
 | `/repeat` | Cycle repeat from off to all to one to off | `{"repeat":"all"}` |
 | `/volume` | Read system output volume and mute status | Volume JSON |
+| `/mute` | Toggle system mute | Volume JSON |
 | `/volume/set?amount=50` | Set the output volume to an exact level (0–100) | Volume JSON |
 | `/volume/up` | Raise the Mac's output volume | Volume JSON |
 | `/volume/down` | Lower the Mac's output volume | Volume JSON |
@@ -129,7 +130,7 @@ by default. Set `amount` to an integer from 1 to 100 to change the step.
 The result stays between 0 and 100. `/volume/set` requires an integer
 `amount` from 0 to 100. Invalid or duplicate amounts return HTTP 400.
 
-All volume endpoints return the Mac's current output level and mute status
+All volume endpoints, including `/mute`, return the Mac's current output level and mute status
 after any changes. For example, a response might be `{"volume":42,"muted":false}`.
 
 ### Track details

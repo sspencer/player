@@ -53,6 +53,12 @@ static const char *VOLUME_SCRIPT =
     "    set volume output volume v\n"
     "else if cmd is \"volume/set\" then\n"
     "    set volume output volume amount\n"
+    "else if cmd is \"mute\" then\n"
+    "    if output muted of (get volume settings) then\n"
+    "        set volume without output muted\n"
+    "    else\n"
+    "        set volume with output muted\n"
+    "    end if\n"
     "end if\n"
     "set settingsRecord to get volume settings\n"
     "set levelValue to (output volume of settingsRecord) as integer\n"
@@ -315,7 +321,7 @@ static int resolve_settings(int argc, char **argv, const char *config_path, serv
 typedef int (*query_fn_t)(const char *action, int amount, char **out_json);
 
 static bool is_volume_action(const char *action) {
-    return strncmp(action, "volume", 6) == 0;
+    return strncmp(action, "volume", 6) == 0 || strcmp(action, "mute") == 0;
 }
 
 #ifndef PLAYER_TEST
@@ -477,7 +483,7 @@ static const char *const actions[] = {
     "shuffle",
     "repeat",
     "volume",
-    "volume/up", "volume/down", "volume/set",
+    "volume/up", "volume/down", "volume/set", "mute",
 };
 
 static const char *lookup_action(const char *path) {
@@ -980,6 +986,8 @@ int main(void) {
     check_action("repeat", "{\"repeat\":\"one\"}\n");
 
     check_action("volume", "{\"volume\":42,\"muted\":false}\n");
+
+    check_action("mute", "{\"volume\":42,\"muted\":true}\n");
 
     /* HTTP routing */
     char resp[2048];
