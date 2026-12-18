@@ -22,10 +22,10 @@ and controls.
 
 ## Quick start
 
-You'll need macOS with the Music app, `make`, and a C23 compiler (Xcode 16.3
-Command Line Tools or newer). `player.c` embeds `index.html` directly with
-`#embed`, so no extra build tools are needed. At runtime, `player` uses the
-system's `/usr/bin/osascript`.
+You'll need macOS with the Music app and Go 1.24 or newer. `server.go` embeds
+`index.html` directly using `//go:embed`, so building produces a single
+self-contained executable with no external dependencies. At runtime, `player`
+uses `/usr/bin/osascript`.
 
 Build and start the server from the repository root.
 
@@ -236,7 +236,8 @@ opening the app.
 
 ## Development
 
-Run `make test` to check configuration, authentication, HTTP routing, SSE,
-seeking, and volume handling. Rebuild with `make` after editing `index.html`.
-The tests use stand-ins for macOS automation, so they leave playback and
-volume unchanged. Run `make clean` to remove the compiled binaries.
+Run `make test` (or `go test -race ./...`) to check configuration,
+authentication, HTTP routing, SSE, artwork deduplication, seeking, and volume
+handling. Rebuild with `make` after editing `index.html`. The tests use
+stand-ins for macOS automation, so they leave playback and volume unchanged.
+Run `make clean` to remove the compiled binary.
