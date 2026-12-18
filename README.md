@@ -66,9 +66,11 @@ only the Apple tools.
 
 ## Web player
 
-Drag the timeline to seek or the volume slider to change the Mac's system
-volume. The buttons control playback, skipping, shuffle, repeat, mute, and
-full screen where supported. With focus outside the controls, press **Space**
+Click or tap the timeline to jump to a point in the song. Drag to scrub
+through the music, or focus the slider and use the arrow keys to move one
+second at a time. The volume slider adjusts the Mac's system volume.
+The buttons control playback, skipping, shuffle, repeat, mute, and full
+screen where supported. With focus outside the controls, press **Space**
 to play or pause, **←** or **→** to skip, and **M** to mute or unmute.
 
 Choose **Vinyl**, **Cassette**, or **Artwork** at the top of the page without
