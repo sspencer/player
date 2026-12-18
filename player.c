@@ -82,6 +82,17 @@ static const char *MUSIC_JXA_SCRIPT =
     "}"
     "}"
     "if(!running)return JSON.stringify({music:{running:false},track:null});"
+    "var track=null;"
+    "try{"
+    "var tp=m.currentTrack.properties();"
+    "if(tp&&Object.keys(tp).length>0){"
+    "if(action==='next'){"
+    "track={name:clean(tp.name,0),artist:clean(tp.artist,0),"
+    "album:clean(tp.album,0),duration:clean(tp.duration,0)};"
+    "}else{track=clean(tp,0);}"
+    "}"
+    "}catch(e){}"
+    "if(action==='next')return JSON.stringify({track:track});"
     "var music={running:true};"
     "try{"
     "var ap=clean(m.properties(),0);"
@@ -90,14 +101,6 @@ static const char *MUSIC_JXA_SCRIPT =
     "for(var i=0;i<ks.length;i++)music[ks[i]]=ap[ks[i]];"
     "}"
     "}catch(e){music.error=String(e);}"
-    "var track=null;"
-    "try{"
-    "var ct=m.currentTrack;"
-    "if(ct){"
-    "var tp=clean(ct.properties(),0);"
-    "if(tp&&typeof tp==='object'&&Object.keys(tp).length>0)track=tp;"
-    "}"
-    "}catch(e){}"
     "return JSON.stringify({music:music,track:track});"
     "}";
 #endif
@@ -125,109 +128,151 @@ static char *trim(char *s) {
     return s;
 }
 
-/* Returns: 1 if port found and valid, 0 if file/key missing, -1 on invalid value. */
-static int read_config_port(const char *path, uint16_t *out) {
+static bool set_token(server_info_t *srv, const char *token) {
+    if (!token) {
+        srv->token[0] = '\0';
+        return true;
+    }
+    size_t len = strlen(token);
+    if (!len || len > MAX_TOKEN_BYTES) return false;
+    size_t base = strspn(token, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+/");
+    if (!base || base + strspn(token + base, "=") != len) return false;
+    memcpy(srv->token, token, len + 1);
+    return true;
+}
+
+/* Fill only settings that weren't supplied on the command line or in the environment. */
+static int read_config(const char *path, server_info_t *srv, bool need_port, bool need_token) {
+    if (!path || !*path || (!need_port && !need_token)) return 0;
     FILE *f = fopen(path, "r");
     if (!f) {
-        return 0;
+        if (errno == ENOENT) return 0;
+        perror(path);
+        return -1;
     }
 
-    char line[512];
+    char *line = NULL;
+    size_t capacity = 0;
     int status = 0;
-    while (fgets(line, sizeof(line), f)) {
+    while (need_port || need_token) {
+        ssize_t len = getline(&line, &capacity, f);
+        if (len < 0) {
+            if (!feof(f)) {
+                perror(path);
+                status = -1;
+            }
+            break;
+        }
+        if (memchr(line, '\0', (size_t)len)) {
+            fprintf(stderr, "error: invalid config file %s\n", path);
+            status = -1;
+            break;
+        }
         char *p = trim(line);
-        if (*p == '\0' || *p == '#' || *p == ';' || *p == '[') {
-            continue;
+        if (!*p || *p == '#' || *p == ';' || *p == '[') continue;
+        char *eq = p + strcspn(p, " \t=:");
+        bool token_key = eq - p == 5 && strncasecmp(p, "token", 5) == 0;
+        eq += strspn(eq, " \t");
+        if (need_token && token_key && *eq != '=') {
+            fprintf(stderr, "error: expected token = VALUE in %s\n", path);
+            status = -1;
+            break;
         }
-        char *eq = strchr(p, '=');
-        if (!eq) {
-            continue;
-        }
+        if (*eq != '=') continue;
         *eq = '\0';
         char *key = trim(p);
         char *val = eq + 1;
-        /* Strip inline comments. */
-        for (char *c = val; *c; c++) {
-            if (*c == '#' || *c == ';') {
-                *c = '\0';
-                break;
-            }
+        char *comment = strpbrk(val, "#;");
+        // Never silently shorten a token containing an invalid character.
+        if (comment && (!token_key || comment == val || isspace((unsigned char)comment[-1]))) {
+            *comment = '\0';
         }
         val = trim(val);
 
-        if (strcasecmp(key, "port") == 0) {
-            status = parse_port(val, out) ? 1 : -1;
-            break;
+        if (need_port && strcasecmp(key, "port") == 0) {
+            if (!parse_port(val, &srv->port)) {
+                fprintf(stderr, "error: invalid port in %s\n", path);
+                status = -1;
+                break;
+            }
+            need_port = false;
+        } else if (need_token && token_key) {
+            if (!set_token(srv, val)) {
+                fprintf(stderr, "error: invalid token in %s\n", path);
+                status = -1;
+                break;
+            }
+            need_token = false;
         }
     }
 
+    free(line);
     fclose(f);
     return status;
 }
 
 static void print_usage(const char *prog) {
     fprintf(stderr,
-            "Usage: %s [-p PORT | --port PORT | PORT]\n"
-            "Port precedence: CLI > PLAYER_PORT > ~" CONFIG_REL_PATH " > %d\n"
-            "Set PLAYER_TOKEN to require Authorization: Bearer <token> on every request.\n",
+            "Usage: %s [-p PORT | --port PORT | --port=PORT | PORT] [-t TOKEN | --token TOKEN | --token=TOKEN]\n"
+            "Config file: ~" CONFIG_REL_PATH "\n"
+            "Port precedence: CLI > PLAYER_PORT > config port > %d\n"
+            "Token precedence: CLI > PLAYER_TOKEN > config token > authentication off\n"
+            "When configured, every request requires Authorization: Bearer <token>.\n",
             prog, DEFAULT_PORT);
 }
 
 /* Returns 0 on success, 1 on help requested, -1 on error. */
-static int resolve_port(int argc, char **argv, const char *config_path, uint16_t *out) {
-    const char *cli_port = NULL;
+static int resolve_settings(int argc, char **argv, const char *config_path, server_info_t *srv) {
+    const char *port = NULL;
+    const char *token = NULL;
 
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+        const char *arg = argv[i];
+        if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
             print_usage(argv[0]);
             return 1;
-        } else if (strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--port") == 0) {
+        } else if (strcmp(arg, "-p") == 0 || strcmp(arg, "--port") == 0) {
             if (i + 1 >= argc) {
-                fprintf(stderr, "error: %s requires a port number\n", argv[i]);
+                fprintf(stderr, "error: %s requires a port number\n", arg);
                 return -1;
             }
-            cli_port = argv[++i];
-        } else if (strncmp(argv[i], "--port=", 7) == 0) {
-            cli_port = argv[i] + 7;
-        } else if (argv[i][0] != '-' && !cli_port) {
-            cli_port = argv[i];
+            port = argv[++i];
+        } else if (strncmp(arg, "--port=", 7) == 0) {
+            port = arg + 7;
+        } else if (strcmp(arg, "-t") == 0 || strcmp(arg, "--token") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == '-') {
+                fprintf(stderr, "error: %s requires a token (use --token=VALUE for a leading dash)\n", arg);
+                return -1;
+            }
+            token = argv[++i];
+        } else if (strncmp(arg, "--token=", 8) == 0) {
+            token = arg + 8;
+        } else if (arg[0] != '-' && !port) {
+            port = arg;
         } else {
-            fprintf(stderr, "error: unexpected argument '%s'\n", argv[i]);
+            fprintf(stderr, "error: unexpected argument\n");
             print_usage(argv[0]);
             return -1;
         }
     }
 
-    if (cli_port) {
-        if (!parse_port(cli_port, out)) {
-            fprintf(stderr, "error: invalid CLI port '%s'\n", cli_port);
-            return -1;
-        }
-        return 0;
+    if (!port) {
+        port = getenv("PLAYER_PORT");
+        if (port && !*port) port = NULL;
     }
+    if (!token) token = getenv("PLAYER_TOKEN");
 
-    const char *env_port = getenv("PLAYER_PORT");
-    if (env_port && *env_port) {
-        if (!parse_port(env_port, out)) {
-            fprintf(stderr, "error: invalid PLAYER_PORT '%s'\n", env_port);
-            return -1;
-        }
-        return 0;
+    srv->port = DEFAULT_PORT;
+    if (port && !parse_port(port, &srv->port)) {
+        fprintf(stderr, "error: invalid port (expected 1-65535)\n");
+        return -1;
     }
-
-    if (config_path && *config_path) {
-        int rc = read_config_port(config_path, out);
-        if (rc < 0) {
-            fprintf(stderr, "error: invalid port in %s\n", config_path);
-            return -1;
-        }
-        if (rc == 1) {
-            return 0;
-        }
+    if (!set_token(srv, token)) {
+        fprintf(stderr, "error: invalid token (expected 1-%d bearer token characters)\n",
+                MAX_TOKEN_BYTES);
+        return -1;
     }
-
-    *out = DEFAULT_PORT;
-    return 0;
+    return read_config(config_path, srv, !port, !token);
 }
 
 typedef int (*music_runner_fn)(const char *script);
@@ -389,8 +434,7 @@ static void log_request(const char *client_ip, const char *method, const char *p
     fflush(stdout);
 }
 
-static int handle_json_action(int fd, const server_info_t *srv,
-                              music_query_fn query_fn, const char *action) {
+static int format_info_prefix(char *prefix, size_t size, const server_info_t *srv) {
     char escaped_host[512];
     json_escape(srv->hostname, escaped_host, sizeof(escaped_host));
 
@@ -403,12 +447,18 @@ static int handle_json_action(int fd, const server_info_t *srv,
     time_t now = time(NULL);
     long long uptime = (now >= srv->start_time) ? (long long)(now - srv->start_time) : 0;
 
-    char prefix[1024];
-    int plen = snprintf(prefix, sizeof(prefix),
-                        "{\"server\":{\"port\":%u,\"pid\":%ld,\"hostname\":\"%s\","
-                        "\"uptime_seconds\":%lld,\"started_at\":\"%s\","
-                        "\"endpoints\":[\"/play\",\"/next\",\"/info\",\"/volume/up\",\"/volume/down\"]},",
-                        srv->port, (long)getpid(), escaped_host, uptime, started_at);
+    return snprintf(prefix, size,
+                    "{\"server\":{\"port\":%u,\"pid\":%ld,\"hostname\":\"%s\","
+                    "\"uptime_seconds\":%lld,\"started_at\":\"%s\","
+                    "\"endpoints\":[\"/play\",\"/next\",\"/info\",\"/volume/up\",\"/volume/down\"]},",
+                    srv->port, (long)getpid(), escaped_host, uptime, started_at);
+}
+
+static int handle_json_action(int fd, const server_info_t *srv,
+                              music_query_fn query_fn, const char *action) {
+    bool next = strcmp(action, "next") == 0;
+    char prefix[1024] = "{";
+    int plen = next ? 1 : format_info_prefix(prefix, sizeof(prefix), srv);
     if (plen <= 0 || (size_t)plen >= sizeof(prefix)) {
         send_text(fd, 500, "Internal Server Error", "internal error\n");
         return 500;
@@ -417,7 +467,9 @@ static int handle_json_action(int fd, const server_info_t *srv,
     char *music_json = NULL;
     int code = 200;
     const char *reason = "OK";
-    const char *tail = "\"music\":{\"running\":false,\"error\":\"failed to query Music app\"},\"track\":null}\n";
+    const char *tail = next
+        ? "\"error\":\"failed to skip track\",\"track\":null}\n"
+        : "\"music\":{\"running\":false,\"error\":\"failed to query Music app\"},\"track\":null}\n";
     char *trimmed = NULL;
 
     if (query_fn(action, &music_json) == 0 && music_json != NULL) {
@@ -488,19 +540,6 @@ static bool parse_volume_step(const char *query, int *out) {
         if (!amp) break;
         p = amp + 1;
     }
-    return true;
-}
-
-static bool set_token(server_info_t *srv, const char *token) {
-    if (!token) {
-        srv->token[0] = '\0';
-        return true;
-    }
-    size_t len = strlen(token);
-    if (!len || len > MAX_TOKEN_BYTES) return false;
-    size_t base = strspn(token, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+/");
-    if (!base || base + strspn(token + base, "=") != len) return false;
-    memcpy(srv->token, token, len + 1);
     return true;
 }
 
@@ -648,21 +687,19 @@ int main(int argc, char **argv) {
     char config_path[1024] = {0};
     const char *home = getenv("HOME");
     if (home && *home) {
-        snprintf(config_path, sizeof(config_path), "%s%s", home, CONFIG_REL_PATH);
+        int n = snprintf(config_path, sizeof(config_path), "%s%s", home, CONFIG_REL_PATH);
+        if (n < 0 || (size_t)n >= sizeof(config_path)) {
+            fprintf(stderr, "error: config file path too long\n");
+            return 1;
+        }
     }
 
-    uint16_t port = DEFAULT_PORT;
-    int rc = resolve_port(argc, argv, config_path, &port);
+    server_info_t srv_info = {0};
+    int rc = resolve_settings(argc, argv, config_path, &srv_info);
     if (rc != 0) {
         return rc > 0 ? 0 : 1;
     }
 
-    server_info_t srv_info = {.port = port};
-    if (!set_token(&srv_info, getenv("PLAYER_TOKEN"))) {
-        fprintf(stderr, "error: invalid PLAYER_TOKEN (expected 1-%d bearer token characters)\n",
-                MAX_TOKEN_BYTES);
-        return 1;
-    }
     // Keep the shared secret out of the environment inherited by osascript.
     unsetenv("PLAYER_TOKEN");
 
@@ -684,7 +721,7 @@ int main(int argc, char **argv) {
     struct sockaddr_in addr = {0};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    addr.sin_port = htons(port);
+    addr.sin_port = htons(srv_info.port);
 
     if (bind(srv_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
         perror("bind");
@@ -703,7 +740,7 @@ int main(int argc, char **argv) {
     }
 
     fprintf(stdout, "Listening on 0.0.0.0:%u (/play, /next, /info, /volume/up, /volume/down) auth=%s\n",
-            port, *srv_info.token ? "bearer" : "off");
+            srv_info.port, *srv_info.token ? "bearer" : "off");
     fflush(stdout);
 
     // shortcut: single-threaded accept loop with 5s socket timeout; switch to poll/threads if concurrent LAN clients need simultaneous requests.
@@ -768,6 +805,79 @@ static void send_http(const char *req, char *resp, size_t resp_size) {
     send_http_with_token(req, resp, resp_size, NULL);
 }
 
+static void test_settings(void) {
+    server_info_t srv = {0};
+    char tmp[] = "/tmp/player_test_config.XXXXXX";
+    int fd = mkstemp(tmp);
+    assert(fd >= 0);
+    FILE *f = fdopen(fd, "w");
+    assert(f != NULL);
+    fprintf(f, "# comment\n[server]\n  port = 9123 ; inline\n  Token = File-Key== # inline\n");
+    fclose(f);
+
+    unsetenv("PLAYER_PORT");
+    unsetenv("PLAYER_TOKEN");
+    char *none[] = {"player"};
+    assert(resolve_settings(1, none, NULL, &srv) == 0);
+    assert(srv.port == DEFAULT_PORT && !*srv.token);
+    assert(resolve_settings(1, none, tmp, &srv) == 0);
+    assert(srv.port == 9123 && strcmp(srv.token, "File-Key==") == 0);
+
+    char *pos[] = {"player", "9500"};
+    assert(resolve_settings(2, pos, tmp, &srv) == 0);
+    assert(srv.port == 9500 && strcmp(srv.token, "File-Key==") == 0);
+
+    setenv("PLAYER_TOKEN", "EnvKey", 1);
+    assert(resolve_settings(1, none, tmp, &srv) == 0);
+    assert(srv.port == 9123 && strcmp(srv.token, "EnvKey") == 0);
+    setenv("PLAYER_PORT", "9200", 1);
+    assert(resolve_settings(1, none, tmp, &srv) == 0);
+    assert(srv.port == 9200 && strcmp(srv.token, "EnvKey") == 0);
+
+    char *short_opts[] = {"player", "-t", "ShortKey", "-p", "9300"};
+    assert(resolve_settings(5, short_opts, tmp, &srv) == 0);
+    assert(srv.port == 9300 && strcmp(srv.token, "ShortKey") == 0);
+    char *long_opts[] = {"player", "--token", "LongKey"};
+    assert(resolve_settings(3, long_opts, tmp, &srv) == 0);
+    assert(srv.port == 9200 && strcmp(srv.token, "LongKey") == 0);
+    char *equals[] = {"player", "--port=9400", "--token=-CliKey=="};
+    assert(resolve_settings(3, equals, tmp, &srv) == 0);
+    assert(srv.port == 9400 && strcmp(srv.token, "-CliKey==") == 0);
+
+    char *missing[] = {"player", "-t"};
+    char *empty[] = {"player", "--token="};
+    assert(resolve_settings(2, missing, tmp, &srv) == -1);
+    assert(resolve_settings(2, empty, tmp, &srv) == -1);
+    setenv("PLAYER_TOKEN", "", 1);
+    assert(resolve_settings(1, none, tmp, &srv) == -1);
+    assert(resolve_settings(3, long_opts, tmp, &srv) == 0);
+    unsetenv("PLAYER_TOKEN");
+    unsetenv("PLAYER_PORT");
+
+    f = fopen(tmp, "w");
+    assert(f);
+    fprintf(f, "token = %0*d\nport = 9000\n", MAX_TOKEN_BYTES, 1);
+    fclose(f);
+    assert(resolve_settings(1, none, tmp, &srv) == 0);
+    assert(strlen(srv.token) == MAX_TOKEN_BYTES && srv.port == 9000);
+
+    char oversized[MAX_TOKEN_BYTES + 4];
+    snprintf(oversized, sizeof(oversized), "= %0*d", MAX_TOKEN_BYTES + 1, 1);
+    const char *invalid[] = {"", "=", ": bad", "= two words", "= abc#def", oversized};
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+        f = fopen(tmp, "w");
+        assert(f);
+        fprintf(f, "token %s\nport = 9000\n", invalid[i]);
+        fclose(f);
+        assert(resolve_settings(1, none, tmp, &srv) == -1);
+        assert(resolve_settings(3, long_opts, tmp, &srv) == 0);
+        assert(srv.port == 9000 && strcmp(srv.token, "LongKey") == 0);
+    }
+    remove(tmp);
+    assert(resolve_settings(1, none, tmp, &srv) == 0);
+    assert(srv.port == DEFAULT_PORT && !*srv.token);
+}
+
 static void test_auth(void) {
     server_info_t srv = {0};
     assert(!set_token(&srv, ""));
@@ -823,31 +933,7 @@ int main(void) {
     assert(!parse_port("80a", &p));
     assert(!parse_port("", &p));
 
-    /* Config file parsing and precedence */
-    const char *tmp = "/tmp/player_test_config.ini";
-    FILE *f = fopen(tmp, "w");
-    assert(f != NULL);
-    fprintf(f, "# comment\n[server]\n  port = 9123 ; inline\n");
-    fclose(f);
-
-    unsetenv("PLAYER_PORT");
-    char *argv_none[] = {"player"};
-    assert(resolve_port(1, argv_none, "/nonexistent/config.ini", &p) == 0 && p == DEFAULT_PORT);
-    assert(resolve_port(1, argv_none, tmp, &p) == 0 && p == 9123);
-
-    setenv("PLAYER_PORT", "9200", 1);
-    assert(resolve_port(1, argv_none, tmp, &p) == 0 && p == 9200);
-
-    char *argv_cli[] = {"player", "-p", "9300"};
-    assert(resolve_port(3, argv_cli, tmp, &p) == 0 && p == 9300);
-
-    char *argv_eq[] = {"player", "--port=9400"};
-    assert(resolve_port(2, argv_eq, tmp, &p) == 0 && p == 9400);
-
-    char *argv_pos[] = {"player", "9500"};
-    assert(resolve_port(2, argv_pos, tmp, &p) == 0 && p == 9500);
-    remove(tmp);
-
+    test_settings();
     test_auth();
 
     /* HTTP routing */
@@ -858,12 +944,23 @@ int main(void) {
     assert(strcmp(g_last_script, "tell application \"Music\" to playpause") == 0);
 
     g_info_rc = 0;
-    g_fake_info = "{\"music\":{\"running\":true,\"playerState\":\"playing\"},\"track\":{\"name\":\"Next Song\",\"artist\":\"Next Band\"}}\n";
+    g_fake_info = "{\"track\":{\"name\":\"Next Song\",\"artist\":\"Next Band\","
+                  "\"album\":\"Next Album\",\"duration\":212.5}}\n";
     send_http("POST /next?foo=1 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
     assert(strstr(resp, "Content-Type: application/json") != NULL);
     assert(strcmp(g_last_action, "next") == 0);
-    assert(strstr(resp, "\"name\":\"Next Song\"") != NULL);
+    const char *body = strstr(resp, "\r\n\r\n");
+    assert(body && strcmp(body + 4, g_fake_info) == 0);
+
+    g_fake_info = "{\"track\":null}\n";
+    send_http("GET /next HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "200 OK") && strstr(resp, "\r\n\r\n{\"track\":null}\n"));
+
+    g_info_rc = -1;
+    send_http("POST /next HTTP/1.1\r\n\r\n", resp, sizeof(resp));
+    assert(strstr(resp, "500 Internal Server Error") && strstr(resp, "\"track\":null"));
+    assert(strstr(resp, "\"error\"") && !strstr(resp, "\"server\"") && !strstr(resp, "\"music\""));
 
     send_http("GET /nope HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "404 Not Found") != NULL);
@@ -877,13 +974,14 @@ int main(void) {
 
     /* /info: Music running with track */
     g_info_rc = 0;
-    g_fake_info = "{\"music\":{\"running\":true,\"playerState\":\"playing\"},\"track\":{\"name\":\"Song\",\"artist\":\"Band\"}}\n";
+    g_fake_info = "{\"music\":{\"running\":true,\"playerState\":\"playing\"},"
+                  "\"track\":{\"name\":\"Song\",\"artist\":\"Band\",\"album\":\"Album\",\"duration\":212.5}}\n";
     send_http("GET /info HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
     assert(strstr(resp, "Content-Type: application/json") != NULL);
     assert(strstr(resp, "\"hostname\":\"test-mac\"") != NULL);
     assert(strstr(resp, "\"playerState\":\"playing\"") != NULL);
-    assert(strstr(resp, "\"name\":\"Song\"") != NULL);
+    assert(strstr(resp, "\"track\":{\"name\":\"Song\",\"artist\":\"Band\",\"album\":\"Album\",\"duration\":212.5}"));
 
     /* /info: Music not running */
     g_fake_info = "{\"music\":{\"running\":false},\"track\":null}";
