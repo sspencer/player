@@ -240,3 +240,13 @@ Run `make test` to check configuration, authentication, HTTP routing, SSE,
 seeking, and volume handling. Rebuild with `make` after editing `index.html`.
 The tests use stand-ins for macOS automation, so they leave playback and
 volume unchanged. Run `make clean` to remove the compiled binaries.
+
+## Other implementations
+
+As an experiment comparing languages and build setups for a small macOS-only
+utility, this repository also includes full rewrites on two other branches:
+
+- [`go`](https://github.com/sspencer/player/tree/go) — Go using the standard library (`net/http`, `//go:embed`, `go test -race`)
+- [`swift`](https://github.com/sspencer/player/tree/swift) — Swift 6 using Swift Package Manager and Swift Testing
+
+![Side-by-side comparison of the C, Swift, and Go implementations](docs/comparison.png)
