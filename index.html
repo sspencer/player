@@ -31,7 +31,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 button:disabled,input:disabled{cursor:default;opacity:.42}
 [hidden]{display:none!important}
 header{display:flex;position:absolute;inset:0 0 auto;align-items:center;justify-content:space-between;padding:clamp(20px,4vh,48px) var(--edge);padding-top:max(20px,4vh,env(safe-area-inset-top))}
-.brand,.device,.tools,.caption,.album,.level,.transport{display:flex;align-items:center}
+.identity,.brand,.device,.tools,.caption,.album,.level,.transport{display:flex;align-items:center}
+.identity{gap:14px}
 .brand{font-weight:680;letter-spacing:-1px;font-size:24px;gap:11px}
 .brand svg{width:34px;height:34px;stroke:var(--accent);stroke-width:3.2}
 .tools{gap:22px;color:var(--quiet)}
@@ -69,7 +70,7 @@ main{display:grid;grid-template-columns:47% 41%;justify-content:space-between;al
 .playing #arm:not(.lift) .pickup{transform:none;filter:drop-shadow(0 1px 1px #0009)}
 .panel{min-width:0}
 .caption{gap:11px;font-weight:650;text-transform:uppercase;font-size:11px;letter-spacing:.2em;color:var(--accent);height:20px;margin-bottom:24px}
-#refresh{display:flex;align-items:center;gap:6px;margin-left:auto;padding:0 11px;width:auto;height:32px;border-radius:20px;background:var(--accent);color:#211e24;font-size:13px;white-space:nowrap}
+#refresh{display:flex;align-items:center;gap:6px;font-weight:650;padding:0 11px;width:auto;height:32px;border-radius:20px;background:var(--accent);color:#211e24;font-size:13px;white-space:nowrap}
 #refresh:hover{filter:brightness(1.1)}
 #refresh svg{width:16px;height:16px}
 .meter{height:16px;display:flex;gap:3px;align-items:center}
@@ -154,12 +155,19 @@ header{z-index:3}
  .device{display:none}.tools{gap:8px}#expand:before{display:none}
  .decks button{font-size:13px;padding:0 11px;gap:5px}
 }
+@media(max-width:850px){
+ #refresh{width:34px;height:34px;padding:0;justify-content:center}
+ #refresh span{display:none}
+}
+@media(max-width:680px){
+ .identity:has(#refresh:not([hidden])) .brand{display:none}
+}
 @media(max-width:600px){
  .brand{font-size:0;gap:0}.decks{position:static;transform:none;margin:auto}
  #finish{margin:0}.tools{gap:0}.tools button{width:36px}
 }
 @media(max-width:490px){.decks svg{display:none}.decks button{padding:0 8px}}
-@media(max-width:375px){.brand{display:none}.decks{margin-left:0}.decks button{padding:0 6px}}
+@media(max-width:375px){.identity:has(#refresh[hidden]){display:none}.brand{display:none}.decks{margin-left:0}.decks button{padding:0 6px}}
 /* Keep the cover and track list, without deck hardware or motion. */
 [data-deck=artwork] .sleeve{width:100%;justify-self:center;transform:none}
 @media(max-width:880px) and (orientation:portrait), (max-width:680px){
@@ -167,6 +175,10 @@ header{z-index:3}
 }
 [data-deck=artwork] :is(#finish,.meter){display:none}
 [data-deck=artwork] *,[data-deck=artwork] *:before,[data-deck=artwork] *:after{animation:none!important;transition:none!important}
+@media(max-width:360px){
+ header:has(#refresh:not([hidden])){padding-inline:2vw}
+ #expand{margin-right:0}
+}
 /* Finishes */
 body[data-plinth=walnut] .sleeve:before{background:linear-gradient(120deg,#ffd2ac30,transparent 58%,#22090066),repeating-linear-gradient(93deg,#652e1744 0 2px,#c8875055 3px,transparent 5px 9px),repeating-linear-gradient(89deg,#663018,#8d4d2b 2%,#74401e 3%,#a45c36 5%)}
 body[data-plinth=silver] .sleeve:before{background:repeating-linear-gradient(#fff1 0 1px,#0001 1px 2px),linear-gradient(120deg,#a09b98,#e6e2dc 50%,#847f7d)}
@@ -245,7 +257,12 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
 </defs>
 </svg>
 <header>
- <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 13v6m6.5-11v16M16 3v26m6.5-20v14M29 13v6"/></svg>Player</div>
+ <div class="identity">
+   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 13v6m6.5-11v16M16 3v26m6.5-20v14M29 13v6"/></svg>Player</div>
+   <button id="refresh" hidden title="Player has changed. Refresh to load the latest version." aria-label="Refresh to load the updated player">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.3 7M20 4v6h-6"/></svg><span>Refresh</span>
+   </button>
+ </div>
  <div class="decks" role="group" aria-label="Display mode">
   <button value="vinyl"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M5.5 12a6.5 6.5 0 0 1 6.5-6.5M18.5 12a6.5 6.5 0 0 1-6.5 6.5"/></svg>Vinyl</button>
   <button value="tape"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4" width="21" height="16" rx="2"/><circle cx="7" cy="11" r="2.4"/><circle cx="17" cy="11" r="2.4"/><path d="M7 13.4h10M5 20l2-3.5h10l2 3.5"/></svg>Cassette</button>
@@ -349,9 +366,6 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
  </div>
  <section class="panel" aria-label="Music controls">
   <div class="caption"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="state">Connecting</span>
-   <button id="refresh" hidden title="Player has changed. Refresh to load the latest version." aria-label="Refresh to load the updated player">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.3 7M20 4v6h-6"/></svg>Refresh
-   </button>
   </div>
   <div aria-live="polite" aria-atomic="true">
    <h1 id="title">Player</h1>

@@ -282,7 +282,8 @@ header. It reconnects automatically if the connection drops.
 
 Each snapshot includes `uiVersion`, a fingerprint of the embedded page,
 service worker, manifest, and icons. If it differs from the open page’s
-version, a **Refresh** button appears beside the playback status. Click it
+version, a **Refresh** button appears next to **Player** in the header. On
+small screens, look for the refresh icon in the upper left. Click it
 to load the updated player. Music keeps playing on the Mac. If authentication
 is enabled, enter your token again after refreshing.
 
