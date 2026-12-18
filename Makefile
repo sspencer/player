@@ -1,15 +1,13 @@
-CC ?= cc
-CFLAGS ?= -Wall -Wextra -Werror -O2 -std=c23
+ZIG ?= zig
+OPTIMIZE ?= ReleaseSmall
 
-player: player.c index.html
-	$(CC) $(CFLAGS) -o player player.c
+player: *.zig index.html scripts/*
+	$(ZIG) build-exe player.zig -lc -O $(OPTIMIZE) -femit-bin=$@
 
-test: player.c index.html
-	$(CC) $(CFLAGS) -DPLAYER_TEST -o player_test player.c
-	./player_test
-	rm -f player_test
+test:
+	$(ZIG) test player.zig -lc
 
 clean:
-	rm -f player player_test
+	rm -f player
 
 .PHONY: test clean

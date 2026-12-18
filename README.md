@@ -22,10 +22,11 @@ and controls.
 
 ## Quick start
 
-You'll need macOS with the Music app, `make`, and a C23 compiler (Xcode 16.3
-Command Line Tools or newer). `player.c` embeds `index.html` directly with
-`#embed`, so no extra build tools are needed. At runtime, `player` uses the
-system's `/usr/bin/osascript`.
+This branch implements the server in Zig. You'll need macOS with the Music
+app, Command Line Tools, and Zig (tested with 0.17.1). Install Zig with
+`brew install zig`. The build embeds `index.html` and the automation scripts
+with `@embedFile`. Only the `player` executable needs to be deployed. It
+uses the system's `/usr/bin/osascript` at runtime.
 
 Build and start the server from the repository root.
 
@@ -236,6 +237,16 @@ opening the app.
 
 ## Development
 
+The Makefile runs `zig build-exe player.zig -lc -O ReleaseSmall`. The server
+uses macOS sockets through Zig's `std.c` and has no third-party dependencies.
+To compare optimization modes, run `make -B OPTIMIZE=ReleaseFast` or
+`make -B OPTIMIZE=ReleaseSafe`. The `-B` forces a rebuild when only the flags change.
+
+- `player.zig` handles connections and shares a single Music query across event streams.
+- `config.zig` resolves command-line, environment, and file settings.
+- `http.zig` parses requests and checks authentication and command parameters.
+- `music.zig` runs the scripts in `scripts/` and checks artwork and JSON responses.
+
 Run `make test` to check configuration, authentication, HTTP routing, SSE,
 seeking, and volume handling. Rebuild with `make` after editing `index.html`.
 The tests use stand-ins for macOS automation, so they leave playback and
@@ -243,8 +254,8 @@ volume unchanged. Run `make clean` to remove the compiled binaries.
 
 ## Other implementations
 
-As an experiment comparing languages and build setups for a small macOS-only
-utility, this repository also includes full rewrites on two other branches:
+The original C implementation lives on `master`. The comparison below predates
+the Zig version and covers C and these two rewrites.
 
 - [`go`](https://github.com/sspencer/player/tree/go) — Go using the standard library (`net/http`, `//go:embed`, `go test -race`)
 - [`swift`](https://github.com/sspencer/player/tree/swift) — Swift 6 using Swift Package Manager and Swift Testing
