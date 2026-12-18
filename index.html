@@ -84,7 +84,8 @@ h1.long{font-size:clamp(30px,3.1vw,48px)}
 .album svg{width:16px;height:16px}
 #album{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .timeline{margin-top:32px}
-.scrubber{position:relative}
+.scrubber{position:relative;touch-action:pan-y}
+.scrubber:has(#seek:enabled){cursor:pointer}
 input#seek{pointer-events:none}
 #grip{position:absolute;top:50%;left:calc(6px + (100% - 12px)*var(--position,0));transform:translate(-50%,-50%);width:24px;height:32px;touch-action:none;cursor:grab}
 #seek::-webkit-slider-thumb{opacity:0}
@@ -402,7 +403,8 @@ const seek = $('seek'), volume = $('volume'), login = $('login');
 let token = '', connected = false, current = {}, lastUpdate = 0;
 let coverKey = '', coverUrl = '', noticeTimer, stream, retryArt, fallbackArt, coverRequest;
 let editingVolume=false;
-const grip=$('grip');
+const grip=$('grip'), scrubber=seek.parentElement;
+let linePress=null;
 let drag=null, pendingSeek, seeking=false, trackVersion=0;
 
 // Only presentation preferences persist. The bearer token stays in memory.
@@ -919,7 +921,7 @@ for(const action of ['toggle','next','previous','shuffle','repeat','mute'])
 // Preview locally until release. Live snapshots still update current, so a
 // cancelled drag can immediately return to the real playback position.
 function cancelScrub() {
-  drag=null;
+  linePress=drag=null;
   pendingSeek=null;
 }
 async function commitSeek() {
@@ -934,6 +936,24 @@ async function commitSeek() {
   seeking=false;
   tick();
 }
+// A tap on the line seeks once. Only a press on the handle starts a drag.
+scrubber.onpointerdown=e=>{
+  if(e.target!==scrubber || !e.isPrimary || e.button!==0 || drag || seek.disabled) return;
+  linePress={id:e.pointerId,x:e.clientX,y:e.clientY};
+  scrubber.setPointerCapture(e.pointerId);
+};
+scrubber.onpointerup=e=>{
+  if(e.pointerId!==linePress?.id) return;
+  const press=linePress;
+  linePress=null;
+  if(seek.disabled || Math.hypot(e.clientX-press.x,e.clientY-press.y)>8) return;
+  const bounds=seek.getBoundingClientRect();
+  seek.focus({preventScroll:true});
+  seek.value=(press.x-bounds.left-6)*seek.max/(bounds.width-12);
+  showTime(seek.valueAsNumber);
+  commitSeek();
+};
+scrubber.onlostpointercapture=()=>{ linePress=null; };
 grip.onpointerdown=e=>{
   if(!e.isPrimary || e.button!==0 || drag || seek.disabled) return;
   e.preventDefault();
