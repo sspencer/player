@@ -43,6 +43,13 @@ static void handle_signal(int sig) {
 
 static const char *VOLUME_SCRIPT =
     "on run argv\n"
+    "set cmd to item 1 of argv\n"
+    "set amount to (item 2 of argv) as integer\n"
+    "if cmd is \"volume/up\" then\n"
+    "    set v to (output volume of (get volume settings)) + amount\n"
+    "    if v > 100 then set v to 100\n"
+    "    set volume output volume v\n"
+    "end if\n"
     "set settingsRecord to get volume settings\n"
     "set levelValue to (output volume of settingsRecord) as integer\n"
     "set mutedValue to (output muted of settingsRecord) as boolean\n"
@@ -710,14 +717,16 @@ static void handle_client(int fd, const char *client_ip, const server_info_t *sr
             log_request(client_ip, method, path, 400);
             return;
         }
-        bool up = (strcmp(path, "/volume/up") == 0);
+        if (strcmp(action, "volume/up") == 0) {
+            status = handle_json_action(fd, srv, query_fn, action, step);
+            log_request(client_ip, method, path, status);
+            return;
+        }
         char script[256];
         snprintf(script, sizeof(script),
-                 "set v to (output volume of (get volume settings)) %c %d\n"
+                 "set v to (output volume of (get volume settings)) - %d\n"
                  "if v < 0 then set v to 0\n"
-                 "if v > 100 then set v to 100\n"
-                 "set volume output volume v",
-                 up ? '+' : '-', step);
+                 "set volume output volume v", step);
         if (runner(script) != 0) {
             send_text(fd, 500, "Internal Server Error", "volume command failed\n");
             log_request(client_ip, method, path, 500);
@@ -1098,14 +1107,16 @@ int main(void) {
     assert(!parse_volume_step("amount=abc", &step));
 
     /* /volume/up and /volume/down */
-    char expected_up[32], expected_down[32];
-    snprintf(expected_up, sizeof(expected_up), ") + %d\n", DEFAULT_VOLUME_STEP);
+    char expected_down[32];
     snprintf(expected_down, sizeof(expected_down), ") - %d\n", DEFAULT_VOLUME_STEP);
 
+    g_info_rc = 0;
+    g_fake_info = "{\"volume\":75,\"muted\":false}\n";
     g_runner_rc = 0;
     send_http("GET /volume/up HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
-    assert(strstr(g_last_script, expected_up) != NULL);
+    assert(strstr(resp, g_fake_info));
+    assert(strcmp(g_last_action, "volume/up") == 0 && g_last_amount == DEFAULT_VOLUME_STEP);
 
     send_http("POST /volume/down HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
@@ -1113,7 +1124,7 @@ int main(void) {
 
     send_http("GET /volume/up?amount=25 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
-    assert(strstr(g_last_script, ") + 25\n") != NULL);
+    assert(g_last_amount == 25 && strstr(resp, g_fake_info));
 
     send_http("POST /volume/down?foo=1&amount=5 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "200 OK") != NULL);
@@ -1125,7 +1136,7 @@ int main(void) {
     send_http("GET /volume/down?amount=101 HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "400 Bad Request") != NULL);
 
-    g_runner_rc = -1;
+    g_info_rc = -1;
     send_http("GET /volume/up HTTP/1.1\r\n\r\n", resp, sizeof(resp));
     assert(strstr(resp, "500 Internal Server Error") != NULL);
 
