@@ -84,7 +84,12 @@ h1.long{font-size:clamp(30px,3.1vw,48px)}
 .album svg{width:16px;height:16px}
 #album{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .timeline{margin-top:32px}
-input#seek{height:40px;margin:-7px 0;touch-action:none}
+.scrubber{position:relative}
+input#seek{pointer-events:none}
+#grip{position:absolute;top:50%;left:calc(6px + (100% - 12px)*var(--position,0));transform:translate(-50%,-50%);width:24px;height:32px;touch-action:none;cursor:grab}
+#grip:active{cursor:grabbing}
+#seek:disabled + #grip{display:none}
+@media(pointer:coarse){#grip{width:40px;height:40px}}
 input[type=range]{appearance:none;-webkit-appearance:none;display:block;height:26px;margin:0;width:100%;cursor:pointer;background:linear-gradient(to right,var(--fill,var(--accent)) 0 var(--progress,0%),#ffffff38 var(--progress,0%) 100%) center/100% 4px no-repeat;border-radius:3px;touch-action:pan-y}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;background:var(--fill,var(--accent));box-shadow:0 1px 6px #0003}
 input[type=range]::-moz-range-thumb{border:none;width:12px;height:12px;border-radius:50%;background:var(--fill,var(--accent))}
@@ -353,7 +358,10 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
    <div class="album" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12a6 6 0 0 1 6-6m6 6a6 6 0 0 1-6 6"/></svg><span id="album"></span></div>
   </div>
   <div class="timeline">
-   <input type="range" min="0" max="1" value="0" id="seek" aria-label="Track position" disabled>
+   <div class="scrubber">
+    <input type="range" min="0" max="1" value="0" id="seek" aria-label="Track position" disabled>
+    <span id="grip" aria-hidden="true"></span>
+   </div>
    <div class="times"><span id="elapsed">0:00</span><span id="duration">–:––</span></div>
   </div>
   <div class="transport">
@@ -390,7 +398,8 @@ const seek = $('seek'), volume = $('volume'), login = $('login');
 let token = '', connected = false, current = {}, lastUpdate = 0;
 let coverKey = '', coverUrl = '', noticeTimer, stream, retryArt, fallbackArt, coverRequest;
 let editingVolume=false;
-let dragging=false, seekTimer, pendingSeek, seeking=false, trackVersion=0;
+const grip=$('grip');
+let drag=null, seekTimer, pendingSeek, seeking=false, trackVersion=0;
 
 // Only presentation preferences persist. The bearer token stays in memory.
 const finishes={
@@ -785,9 +794,10 @@ function showTime(seconds) {
   put('elapsed',clock(seconds));
   seek.setAttribute('aria-valuetext', clock(seconds));
   progress(seek,seconds/seek.max*100);
+  grip.style.setProperty('--position',seek.valueAsNumber/seek.max);
 }
 function tick() {
-  if(dragging || pendingSeek!=null || seeking) return;
+  if(drag || pendingSeek!=null || seeking) return;
   const duration=current.track?.duration;
   const elapsed=connected && current.state==='playing' && current.position!=null ?
     (performance.now()-lastUpdate)/1000 : 0;
@@ -907,7 +917,7 @@ for(const action of ['toggle','next','previous','shuffle','repeat','mute'])
 function cancelScrub() {
   clearTimeout(seekTimer);
   seekTimer=pendingSeek=null;
-  dragging=false;
+  drag=null;
 }
 async function flushSeek() {
   clearTimeout(seekTimer);
@@ -923,25 +933,44 @@ async function flushSeek() {
   }
   tick();
 }
-seek.onpointerdown=e=>{
-  if(!e.isPrimary || e.button!==0) return;
-  dragging=true;
-  seek.setPointerCapture(e.pointerId);
+// The native range stays keyboard accessible. Only the handle accepts a
+// pointer drag, and the initial grab offset is preserved until release.
+grip.onpointerdown=e=>{
+  if(!e.isPrimary || e.button!==0 || drag || seek.disabled) return;
+  e.preventDefault();
+  seek.focus({preventScroll:true});
+  grip.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.clientX,start:seek.valueAsNumber};
 };
-seek.oninput=()=>{
+grip.onpointermove=e=>{
+  if(e.pointerId!==drag?.id) return;
+  if(!(e.buttons&1)) { endDrag(e); return; }
+  const width=seek.getBoundingClientRect().width-12;
+  const before=seek.value;
+  seek.value=drag.start+(e.clientX-drag.x)*seek.max/width;
+  if(seek.value!==before) queueSeek();
+};
+function queueSeek() {
   pendingSeek=seek.valueAsNumber;
   showTime(pendingSeek);
   if(!seekTimer) seekTimer=setTimeout(flushSeek,200);
-};
-seek.onchange=seek.onpointerup=()=>{
-  dragging=false;
+}
+function endDrag(e) {
+  if(e.pointerId!==drag?.id) return;
+  drag=null;
   flushSeek();
-};
-seek.onlostpointercapture=()=>{ if(dragging) seek.onpointercancel(); };
-seek.onpointercancel=()=>{
+}
+grip.onpointerup=endDrag;
+grip.onlostpointercapture=grip.onpointercancel=e=>{
+  if(e.pointerId!==drag?.id) return;
   cancelScrub();
   tick();
 };
+window.addEventListener('blur',()=>{
+  if(drag) { cancelScrub(); tick(); }
+});
+seek.oninput=queueSeek;
+seek.onchange=flushSeek;
 volume.oninput=()=>{
   editingVolume=true;
   showVolume(volume.value);
