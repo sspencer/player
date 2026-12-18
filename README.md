@@ -261,7 +261,7 @@ loading. Since `player` only runs on macOS, I could use Grand Central
 Dispatch to handle those requests independently without adding any
 third-party dependencies. The Objective-C version also built in under a
 second on my Mac mini and packed the server, web page, and scripts into
-one 112 KiB executable.
+one 115 KB executable.
 
 ## Other implementations
 
@@ -276,14 +276,15 @@ stays consistent as `master` evolves.
 
 | Language | Branch | Files | Lines | Executable | Build time |
 | --- | --- | ---: | ---: | ---: | ---: |
-| C | [`c`](https://github.com/sspencer/player/tree/c) | 1 | 1,537 | 85 KB | ~0.2 s |
-| Go | [`go`](https://github.com/sspencer/player/tree/go) | 7 | 1,962 | 9.8 MB | 0.75 s |
-| Objective-C | [`objc`](https://github.com/sspencer/player/tree/objc) | 9 | 1,038 | 112 KiB | 0.95 s |
-| Odin | [`odin`](https://github.com/sspencer/player/tree/odin) | 8 | 995 | 413 KiB | 3.39 s |
-| Rust | [`rust`](https://github.com/sspencer/player/tree/rust) | 10 | 1,245 | 753 KiB | 3.20 s |
+| C | [`c`](https://github.com/sspencer/player/tree/c) | 1 | 1,537 | 87 KB | ~0.2 s |
+| Go | [`go`](https://github.com/sspencer/player/tree/go) | 7 | 1,962 | ~9,800 KB | 0.75 s |
+| Objective-C | [`objc`](https://github.com/sspencer/player/tree/objc) | 9 | 1,038 | 115 KB | 0.95 s |
+| Odin | [`odin`](https://github.com/sspencer/player/tree/odin) | 8 | 995 | 422 KB | 3.39 s |
+| Rust | [`rust`](https://github.com/sspencer/player/tree/rust) | 10 | 1,245 | 771 KB | 3.20 s |
 | Swift | [`swift`](https://github.com/sspencer/player/tree/swift) | 8 | 2,078 | 310 KB + bundle | ~24 s cold, ~4 s incremental |
-| Zig | [`zig`](https://github.com/sspencer/player/tree/zig) | 7 | 977 | 231 KiB | 1.81 s |
+| Zig | [`zig`](https://github.com/sspencer/player/tree/zig) | 7 | 977 | 237 KB | 1.81 s |
 
+Executable sizes use decimal KB (1 KB = 1,000 bytes).
 Counts include tests, automation scripts, and language-specific manifests.
 They exclude the shared HTML, Makefiles, and documentation. Zig's total
 includes 749 lines of Zig and 228 lines of JavaScript and AppleScript.
