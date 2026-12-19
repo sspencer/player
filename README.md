@@ -193,16 +193,15 @@ When the song changes, it keeps the previous cover briefly while checking for
 a new one, then falls back to a locally drawn sunset and matching colors if no
 cover arrives. It retries a few times if the cover is missing or unreadable.
 
-Apple Music streams (stations, radio, catalog songs) don't expose artwork to
-scripting, so the server reads the cover URL from macOS Now Playing and
-downloads it from Apple's image server, the same one Music uses. Songs
-without an Apple Music cover use Music's own artwork. No third-party artwork
-service is involved.
+For Apple Music streams, the server waits for macOS Now Playing to match
+the song title and artist. If Now Playing supplies an Apple image URL, the
+server downloads the cover from Apple. If it supplies a local artwork ID
+instead, the album must also match before the server asks Music for the
+image. No third-party artwork service is involved.
 
 Music sometimes returns the previous album's image for a new song. For
-Music's own artwork, the server compares image fingerprints and rejects an
-unchanged cover when the album changes. A stream never uses Music's own
-artwork; the page waits for Now Playing to catch up instead.
+images read directly from Music, the server compares image fingerprints
+and rejects an unchanged cover when the album changes.
 
 ## Install as a web app
 

@@ -178,8 +178,8 @@ static uint64_t fingerprint(NSData *data) {
         NSData *image = [raw subdataWithRange:NSMakeRange(offset, raw.length-offset)];
         *mime = imageType(image);
         if (!*mime) return nil;
-        // Now Playing covers have an empty album line because title and artist
-        // already matched. Only library covers need the stale-image check.
+        // Apple image URLs matched by Now Playing have an empty album line.
+        // Check all artwork read directly from Music for stale images.
         if (second.location > start) {
             NSData *album = [raw subdataWithRange:NSMakeRange(start, second.location-start)];
             uint64_t hash = fingerprint(image);

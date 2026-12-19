@@ -1520,6 +1520,8 @@ function render(data) {
   }
 }
 function connection(live) {
+  // A previous connection may have exhausted its retries for this track.
+  if(live && !connected && !coverUrl) stopCover();
   connected=live;
   document.body.classList.toggle('live',live);
   const host=location.hostname;

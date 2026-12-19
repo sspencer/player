@@ -7,7 +7,8 @@ function run() {
   var p = m.currentTrack.properties();
   ObjC.import("AppKit");
   var data = null,
-    trusted = false;
+    trusted = false,
+    matchedLocalArt = false;
   try {
     $.NSBundle.bundleWithPath(
       "/System/Library/PrivateFrameworks/MediaRemote.framework",
@@ -17,23 +18,26 @@ function run() {
     function get(k) {
       return ObjC.unwrap(info.objectForKey("kMRMediaRemoteNowPlayingInfo" + k));
     }
-    var url = $.NSURL.URLWithString(get("ArtworkIdentifier"));
-    if (
-      get("Title") === p.name &&
-      get("Artist") === p.artist &&
-      url.scheme.js === "https" &&
-      url.host.js.endsWith(".mzstatic.com")
-    )
-      data = $.NSURLConnection.sendSynchronousRequestReturningResponseError(
-        $.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(url, 0, 2),
-        null,
-        null,
-      );
-    trusted = !!(data && data.length);
+    var identifier = get("ArtworkIdentifier");
+    if (get("Title") === p.name && get("Artist") === p.artist && identifier) {
+      var url = $.NSURL.URLWithString(identifier);
+      if (url.scheme.js === "https" && url.host.js.endsWith(".mzstatic.com")) {
+        data = $.NSURLConnection.sendSynchronousRequestReturningResponseError(
+          $.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(url, 0, 2),
+          null,
+          null,
+        );
+        trusted = !!(data && data.length);
+      } else if (!ObjC.unwrap(url.scheme) && get("Album") === p.album) {
+        // Now Playing can report an opaque ID for artwork held by Music.
+        // Keep the album line so the server checks the raw image for reuse.
+        matchedLocalArt = true;
+      }
+    }
   } catch (e) {}
   // A stream can expose the previous song’s image. Wait for Now Playing.
   if (!trusted) {
-    if (p.class === "urlTrack") return;
+    if (p.class === "urlTrack" && !matchedLocalArt) return;
     try {
       var src =
         'tell application "Music" to return raw data of artwork 1 of current track';
@@ -44,7 +48,7 @@ function run() {
       return;
     }
   }
-  if (!data.length || identity(p) !== identity(m.currentTrack.properties()))
+  if (!data || !data.length || identity(p) !== identity(m.currentTrack.properties()))
     return;
   var id = p.persistentID || p.id || "";
   // An empty album tells the server this image already matched the song.
