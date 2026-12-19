@@ -19,7 +19,8 @@ port=${TEST_PORT:-19288}
 url="https://127.0.0.1:$port"
 export PLAYER_BIND=127.0.0.1 PLAYER_PORT="$port" PLAYER_TOKEN=test PLAYER_TLS="$tmp/test.p12"
 export HOME="$tmp"
-PLAYER_TLS_PASSWORD=changeit "$1" >"$tmp/log" &
+unset PLAYER_TLS_PASSWORD
+"$1" >"$tmp/log" &
 pid=$!
 for i in $(seq 1 50); do
     kill -0 "$pid" || exit 1

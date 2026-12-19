@@ -51,7 +51,7 @@ static NSString *readConfig(NSString *home, NSMutableDictionary *values) {
                  "       player [--help | --version]\n"
                  "Long options accept --name=value. Use --token=VALUE for a leading dash.\n"
                  "Options override PLAYER_PORT, PLAYER_TOKEN, PLAYER_BIND and PLAYER_TLS, then ~/.config/player/config.ini.\n"
-                 "Set PLAYER_TLS_PASSWORD for a password-protected PKCS#12 file.\n"
+                 "PLAYER_TLS_PASSWORD overrides the default PKCS#12 password (changeit).\n"
                  "Defaults to 0.0.0.0:8888 with authentication off.");
             *error = nil;
             return nil;
@@ -96,7 +96,7 @@ static NSString *readConfig(NSString *home, NSMutableDictionary *values) {
     if (values[@"tls"]) {
         if (![values[@"tls"] length]) { *error = @"missing TLS identity path"; return nil; }
         settings->_tls = [values[@"tls"] stringByExpandingTildeInPath];
-        settings->_tlsPassword = env[@"PLAYER_TLS_PASSWORD"] ?: @"";
+        settings->_tlsPassword = env[@"PLAYER_TLS_PASSWORD"] ?: @"changeit";
     }
     NSString *token = values[@"token"];
     if (token) {

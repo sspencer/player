@@ -55,7 +55,9 @@ static void testSettings(void) {
     NSDictionary *env = @{@"HOME":home, @"PLAYER_PORT":@"", @"PLAYER_TOKEN":@"env"};
     Settings *s = parse(@[], env);
     assert(s.port == 9123 && [s.token isEqual:@"env"] && [s.bind isEqual:@"127.0.0.1"]);
-    assert([s.tls isEqual:@"/tmp/server.p12"] && [s.tlsPassword isEqual:@""]);
+    assert([s.tls isEqual:@"/tmp/server.p12"] && [s.tlsPassword isEqual:@"changeit"]);
+    s = parse(@[@"--tls", @"empty.p12"], @{@"PLAYER_TLS_PASSWORD":@""});
+    assert([s.tlsPassword isEqual:@""]);
     NSDictionary *tlsEnv = @{@"HOME":home, @"PLAYER_TLS":@"env.p12", @"PLAYER_TLS_PASSWORD":@"secret"};
     s = parse(@[], tlsEnv);
     assert([s.tls isEqual:@"env.p12"] && [s.tlsPassword isEqual:@"secret"]);

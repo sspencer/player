@@ -196,7 +196,7 @@ the offline cache.
 | `PLAYER_PORT` | HTTP or HTTPS listening port (1–65535) | `-p 9000`, `--port 9000`, `--port=9000`, or `9000` | `port = 9000` | `8888` |
 | `PLAYER_TOKEN` | Bearer token required on every API endpoint (1–1024 characters) | `-t TOKEN`, `--token TOKEN`, or `--token=TOKEN` | `token = TOKEN` | Unset (authentication off) |
 | `PLAYER_TLS` | PKCS#12 certificate and private key | `--tls FILE.p12` | `tls = ~/.config/player/player.p12` | Unset (HTTP) |
-| `PLAYER_TLS_PASSWORD` | Password for the PKCS#12 file | — | — | Empty |
+| `PLAYER_TLS_PASSWORD` | Password for the PKCS#12 file | — | — | `changeit` |
 
 For each setting, command-line options take precedence over environment
 variables, then the config file, then the default. For example, running
@@ -238,7 +238,9 @@ It never accepts plain HTTP on the HTTPS port. Keep token authentication
 enabled to restrict who can control Music.
 
 If you have a PKCS#12 server identity for your Mac’s hostname, supply its
-path with `--tls` and its password through `PLAYER_TLS_PASSWORD`. Include
+path with `--tls`. The password defaults to `changeit`, which matches mkcert.
+Set `PLAYER_TLS_PASSWORD` to override it, including with an empty string
+for a bundle with an empty password. Include
 any intermediate certificates in the bundle. Restart after replacing it.
 
 For a private LAN, [mkcert](https://github.com/FiloSottile/mkcert) can
@@ -251,7 +253,7 @@ brew install mkcert
 mkdir -p ~/.config/player
 mkcert -pkcs12 -p12-file ~/.config/player/player.p12 mac-mini.local localhost 127.0.0.1
 chmod 600 ~/.config/player/player.p12
-env PLAYER_TLS_PASSWORD=changeit ./player --tls ~/.config/player/player.p12
+./player --tls ~/.config/player/player.p12
 ```
 
 The default mkcert bundle password is public. Protect the file as a private
