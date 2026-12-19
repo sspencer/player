@@ -186,7 +186,8 @@ function run(argv) {
   if (action === "album") {
     var listing = {album: "", tracks: [], source: ""};
     if (!running) return JSON.stringify(listing);
-    var song = m.currentTrack.properties();
+    var song;
+    try { song = m.currentTrack.properties(); } catch (e) { return JSON.stringify(listing); }
     listing.album = song.album || "";
     listing.current = song.name;
     listing.artist = song.artist;
