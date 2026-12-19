@@ -10,8 +10,13 @@ VERSION_FLAG = -DPLAYER_BUILD_ID='"$(BUILD_ID)"'
 player: $(INPUTS) Makefile
 	$(OBJC) $(OBJCFLAGS) $(VERSION_FLAG) main.m $(SOURCES) $(FRAMEWORKS) -o $@.tmp && mv $@.tmp $@
 
+RUN_PLAYER = ./player --tls "$(HOME)/.config/player/player.p12"
+
+run: player
+	$(RUN_PLAYER)
+
 watch: player
-	watchexec -r -d 200ms --no-vcs-ignore -w ./player -- ./player --tls "$(HOME)/.config/player/player.p12"
+	watchexec -r -d 200ms --no-vcs-ignore -w ./player -- $(RUN_PLAYER)
 
 test: Tests.m $(INPUTS)
 	$(OBJC) $(OBJCFLAGS) $(VERSION_FLAG) Tests.m $(SOURCES) $(FRAMEWORKS) -o player_test
@@ -24,4 +29,4 @@ test-https: $(INPUTS)
 	$(OBJC) $(OBJCFLAGS) $(VERSION_FLAG) main.m $(SOURCES) $(FRAMEWORKS) -o player_https_test
 	sh tests/https.sh ./player_https_test
 
-.PHONY: watch test test-https clean
+.PHONY: run watch test test-https clean
