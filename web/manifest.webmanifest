@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Player – Music Remote",
   "short_name": "Player",
-  "description": "Control Music on your Mac with vinyl, cassette, or still artwork views.",
+  "description": "Control Music on your Mac with vinyl, cassette, CD, or still artwork views.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

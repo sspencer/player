@@ -172,34 +172,38 @@ header{z-index:3}
 #looks input{width:18px;height:18px;margin:0 0 0 auto;order:2;accent-color:var(--accent)}
 #looks i{width:24px;height:24px;border:1px solid #fff4;border-radius:50%}
 #looks button{background:var(--accent);color:#171317;font-weight:650}
-@media(max-width:1050px){
+@media(max-width:1200px){
  .device{display:none}.tools{gap:8px}#expand:before{display:none}
  .decks button{font-size:13px;padding:0 11px;gap:5px}
 }
-@media(max-width:850px){
+@media(max-width:970px){
  #refresh{width:34px;height:34px;padding:0;justify-content:center}
  #refresh span{display:none}
 }
 @media(max-width:680px){
  .identity:has(#refresh:not([hidden])) .brand{display:none}
 }
-@media(max-width:600px){
+@media(max-width:760px){
  .brand{font-size:0;gap:0}.decks{position:static;transform:none;margin:auto}
  #finish{margin:0}.tools{gap:0}.tools button{width:36px}
 }
-@media(max-width:490px){.decks svg{display:none}.decks button{padding:0 8px}}
-@media(max-width:375px){.identity:has(#refresh[hidden]){display:none}.brand{display:none}.decks{margin-left:0}.decks button{padding:0 6px}}
+@media(max-width:550px){.decks svg{display:none}.decks button{padding:0 8px}}
+@media(max-width:430px){.identity:has(#refresh[hidden]){display:none}.brand{display:none}.decks{margin-left:0}.decks button{padding:0 6px}}
+@media(max-width:375px){
+ header{padding-inline:2vw}
+ #expand{margin-right:0}
+ .decks button{font-size:12px;padding:0 5px}
+ .tools button{width:32px}
+}
+@media(max-width:345px){header:has(#refresh:not([hidden])) .decks button{padding:0 3px}}
 /* Keep the cover and track list, without deck hardware or motion. */
-[data-deck=artwork] .sleeve{width:100%;justify-self:center;transform:none}
+:is([data-deck=artwork],[data-deck=cd]) .sleeve{width:100%;justify-self:center;transform:none}
 @media(max-width:880px) and (orientation:portrait), (max-width:680px){
- [data-deck=artwork] .sleeve{width:min(80vw,38svh,360px)}
+ :is([data-deck=artwork],[data-deck=cd]) .sleeve{width:min(80vw,38svh,360px)}
 }
 [data-deck=artwork] :is(#finish,.meter){display:none}
 [data-deck=artwork] *,[data-deck=artwork] *:before,[data-deck=artwork] *:after{animation:none!important;transition:none!important}
-@media(max-width:360px){
- header:has(#refresh:not([hidden])){padding-inline:2vw}
- #expand{margin-right:0}
-}
+
 /* Finishes */
 body[data-plinth=walnut] .sleeve:before{background:linear-gradient(120deg,#ffd2ac30,transparent 58%,#22090066),repeating-linear-gradient(93deg,#652e1744 0 2px,#c8875055 3px,transparent 5px 9px),repeating-linear-gradient(89deg,#663018,#8d4d2b 2%,#74401e 3%,#a45c36 5%)}
 body[data-plinth=silver] .sleeve:before{background:repeating-linear-gradient(#fff1 0 1px,#0001 1px 2px),linear-gradient(120deg,#a09b98,#e6e2dc 50%,#847f7d)}
@@ -208,10 +212,36 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
 [data-vinyl=marble] .disc b{display:block}
 .playing .disc b{animation-play-state:running}
 [data-vinyl=color] .disc i,[data-vinyl=marble] .disc i{background:conic-gradient(var(--ink) 42%,var(--accent) 42% 48%,var(--ink) 48%)}
+/* Top-loading CD deck. The label turns beneath a fixed metal spindle. */
+.cdDeck{display:none}
+[data-deck=cd] #finish{display:none}
+[data-deck=cd] .cover{
+ background:repeating-linear-gradient(#fff1 0 .3px,transparent .5px 2px),linear-gradient(125deg,#545559,#29292d 48%,#424346);
+ box-shadow:inset 0 2px 2px #fff6,inset 0 -3px 4px #0009,0 5px 0 #151517,0 24px 50px #0008}
+[data-deck=cd] .cdDeck{display:block;position:absolute;inset:0;color:#ece8de;font:700 1.9cqw/1.2 'Helvetica Neue',sans-serif;letter-spacing:.12em}
+.cdWell{position:absolute;top:3%;left:13%;width:74%;aspect-ratio:1;border-radius:50%;background:#101012;box-shadow:0 2px 1px #fff5,0 -1px 1px #000,inset 0 0 0 .7cqw #19191b,inset 0 0 0 1cqw #050507,inset 0 0 3cqw #000}
+.cdDisc{position:absolute;inset:4%;border-radius:50%;box-shadow:0 .7cqw 1.5cqw #000,inset 0 0 0 .4cqw #ffffffe6,inset 0 0 0 1cqw #888a9c85;
+ background:repeating-radial-gradient(#fff2 0 .5px,#19163210 1px,transparent 1.6px 2px),conic-gradient(from -18deg,#777f92,#e1e6ec 28deg,#fff 36deg,#b8c3dd 47deg,#8e94a0 81deg,#fbfcff 124deg,#a8acbd 149deg,#777f92 180deg,#bbc3cf 197deg,#fff 219deg,#9497aa 254deg,#d9deea 286deg,#fff 302deg,#777f92)}
+.cdDisc:before,.cdDisc:after{content:"";position:absolute;border-radius:50%}
+.cdDisc:before{inset:1.4%;background:repeating-conic-gradient(from -26deg,transparent 0deg 11deg,#a88bff90 19deg,#72e4ffad 24deg,#92ffd5ac 28deg,#fffcabbb 32deg,#ff99bc88 37deg,transparent 46deg 97deg,#ffe487b8 103deg,#f08affcc 108deg,#769fff99 114deg,#6efdedbb 120deg,transparent 128deg 180deg);animation:spin 12s linear infinite paused}
+.cdDisc:after{inset:4%;border:1px solid #fff6;box-shadow:0 0 0 .6cqw #5753622b,inset 0 0 1cqw #fff6;background:linear-gradient(125deg,#fff3,transparent 48%,#fff4)}
+[data-deck=cd] .artface{inset:23% auto auto 33%;width:34%;aspect-ratio:1;border-radius:50%;overflow:hidden;z-index:1;box-shadow:0 0 0 .3cqw #fff9,0 0 0 1.2cqw #30313c66;animation:spin 3.6s linear infinite paused}
+.playing[data-deck=cd] .artface,.playing[data-deck=cd] .cdDisc:before{animation-play-state:running}
+.cdWell:after{content:"";position:absolute;inset:40%;border-radius:50%;z-index:2;background:radial-gradient(circle,#19191b 0 12%,#565658 13% 16%,transparent 17% 54%,#202024 55% 61%,#0b0b0c 62%),conic-gradient(#aaa,#fff,#666,#eee,#777,#eee,#aaa);box-shadow:0 .5cqw 1cqw #0009,0 0 0 .5cqw #fff6}
+.cdModel{position:absolute;left:4%;top:5%;font-style:italic;font-size:2.6cqw;letter-spacing:-.03em}
+.cdModel small{display:block;font:600 1.45cqw/1.4 monospace;letter-spacing:.1em}
+.cdLED{position:absolute;right:6%;top:7%;width:1.6%;aspect-ratio:1;border-radius:50%;background:#151515;box-shadow:0 1px #fff4}
+.playing .cdLED{background:#90ffdb;box-shadow:0 0 1.5cqw #5fffd0}
+.cdPanel{position:absolute;inset:79% 0 0;border-top:.55cqw solid #101013;box-shadow:inset 0 1px #fff3;background:linear-gradient(#14141755,#0002)}
+#cdDisplay{position:absolute;inset:12% auto auto 5%;width:71%;height:74%;border-radius:1.3cqw;background:linear-gradient(160deg,#263434,#071012 55%);box-shadow:0 1px 1px #fff5,0 -1px 1px #000,inset 0 0 1.4cqw #000}
+[data-deck=cd] .flipmark{width:10%;right:6%;bottom:5%;box-shadow:0 .45cqw .4cqw #0008,inset 0 1px 1px #fff6;background:linear-gradient(#55565a,#232327)}
 /* The same two-sided card works as both the sleeve and the cassette. */
-.jacket{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .58s cubic-bezier(.3,.7,.2,1)}
+.jacket{position:relative;width:100%;height:100%;transform:perspective(1100px) rotateY(0deg);transform-style:preserve-3d;transition:transform .58s cubic-bezier(.3,.7,.2,1)}
 .jacket.flipped{transform:perspective(1100px) rotateY(180deg)}
 .cover,.listing{display:block;position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;container-type:inline-size}
+/* WebKit can composite animated children through the reverse face. */
+.jacket :is(.cover,.listing){transition:opacity 0s .17s}
+.jacket:not(.flipped) .listing,.jacket.flipped .cover{opacity:0}
 .cover:active{transform:none}
 .artface{display:block;position:absolute;inset:0}
 .flipmark{display:grid;place-items:center;position:absolute;bottom:4%;right:4%;width:clamp(30px,10cqw,42px);aspect-ratio:1;border-radius:50%;background:#13101788;color:#fff;box-shadow:inset 0 0 0 1px #fff3;backdrop-filter:blur(8px)}
@@ -287,6 +317,7 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
  <div class="decks" role="group" aria-label="Display mode">
   <button value="vinyl"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M5.5 12a6.5 6.5 0 0 1 6.5-6.5M18.5 12a6.5 6.5 0 0 1-6.5 6.5"/></svg>Vinyl</button>
   <button value="tape"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4" width="21" height="16" rx="2"/><circle cx="7" cy="11" r="2.4"/><circle cx="17" cy="11" r="2.4"/><path d="M7 13.4h10M5 20l2-3.5h10l2 3.5"/></svg>Cassette</button>
+  <button value="cd"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.5"/><path d="m6 7 2 2m8 6 2 2M9 5l1 2m4 10 1 2"/></svg>CD</button>
   <button value="artwork"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 18 5-5 3 3 5-6 5 6"/></svg>Artwork</button>
  </div>
  <div class="tools">
@@ -362,6 +393,11 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
   <div class="jacket" id="jacket">
    <button class="cover" id="flip" aria-label="Show album track list" title="Show album track list">
     <span class="artface"><canvas id="fallback" width="1000" height="1000" aria-hidden="true"></canvas><img id="art" alt="" hidden></span>
+    <span class="cdDeck" aria-hidden="true">
+     <span class="cdModel">PLAYER<small>CD–01</small></span><span class="cdLED"></span>
+     <span class="cdWell"><span class="cdDisc"></span></span>
+     <span class="cdPanel"><canvas id="cdDisplay" width="710" height="150"></canvas></span>
+    </span>
     <span class="tape" aria-hidden="true">
      <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
      <span class="paper">
@@ -462,14 +498,14 @@ function save(key,value) {
   try { localStorage.setItem('player.'+key,value); } catch {}
 }
 for(const [key,options] of Object.entries(finishes)) preference(key,options.map(o=>o[0]));
-preference('deck',['vinyl','tape','artwork']);
+preference('deck',['vinyl','tape','cd','artwork']);
 function chooseDeck(deck) {
   save('deck',deck);
   if(coverUrl) displayCover();
   for(const button of document.querySelectorAll('.decks button'))
     button.setAttribute('aria-pressed',String(button.value===deck));
   label($('finish'),deck==='tape'?'Cassette finish':'Turntable and vinyl finishes');
-  if(deck==='tape') tick();
+  if(deck==='tape' || deck==='cd') tick();
 }
 for(const button of document.querySelectorAll('.decks button')) button.onclick=()=>chooseDeck(button.value);
 $('finish').onclick=()=>{
@@ -902,11 +938,64 @@ function cueArm(data) {
     },680);
   },210);
 }
+// Seven-segment phosphor display. Draw only when a displayed value changes.
+const cd=$('cdDisplay');
+function updateCD(seconds) {
+  if(document.body.dataset.deck!=='cd') return;
+  const track=current.track;
+  const number=track?.number>0?String(track.number).padStart(2,'0'):'--';
+  const time=track?clock(seconds).padStart(5,'0'):'--:--';
+  const state=connected?(current.state||'stopped'):'offline';
+  const key=[number,time,state,current.shuffle,current.repeat].join('/');
+  if(cd.dataset.readout===key) return;
+  cd.dataset.readout=key;
+  const ctx=cd.getContext('2d');
+  ctx.clearRect(0,0,710,150);
+  ctx.fillStyle=ctx.strokeStyle=ctx.shadowColor='#80ffe0';
+  ctx.shadowBlur=4;
+  ctx.font='bold 25px monospace';
+  ctx.fillText('TRACK',32,34);
+  ctx.fillText('MIN',217,34);
+  ctx.fillText('SEC',360,34);
+  ctx.fillText(state.toUpperCase(),543,54);
+  ctx.font='bold 22px monospace';
+  ctx.shadowBlur=0;
+  ctx.globalAlpha=current.shuffle?1:.22;
+  ctx.fillText('SHUFFLE',543,89);
+  ctx.globalAlpha=current.repeat && current.repeat!=='off'?1:.22;
+  ctx.fillText(current.repeat==='one'?'REPEAT 1':'REPEAT',543,117);
+  ctx.shadowBlur=7;
+  const segments=[[5,0,37,0],[42,5,42,33],[42,43,42,71],[5,76,37,76],[0,43,0,71],[0,5,0,33],[5,38,37,38]];
+  function digits(text,x,width) {
+    ctx.save();
+    ctx.translate(x,53);
+    ctx.scale(Math.min(1,width/(text.length*59-(text.includes(':')?33:0))),1);
+    ctx.lineWidth=7;
+    for(const ch of text) {
+      if(ch===':') {
+        ctx.globalAlpha=1;
+        for(const y of [20,49]) ctx.fillRect(0,y,8,8);
+        ctx.translate(26,0);
+        continue;
+      }
+      const mask=ch==='-'?64:[63,6,91,79,102,109,125,7,127,111][Number(ch)];
+      segments.forEach(([x1,y1,x2,y2],i)=>{
+        ctx.globalAlpha=mask & (1<<i)?1:.08;
+        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+      });
+      ctx.translate(59,0);
+    }
+    ctx.restore();
+  }
+  digits(number,36,142);
+  digits(time,220,286);
+}
 function showTime(seconds) {
   // The stylus travels on a 48-unit arc about the fixed bearing (138,14).
   const duration=current.track?.duration;
   const fraction=duration>0?Math.max(0,Math.min(1,seconds/duration)):0;
   windTape(fraction);
+  updateCD(seconds);
   const angle=current.track && current.state!=='stopped'?31*fraction:-11;
   arm.style.setProperty('--groove',angle+'deg');
   put('elapsed',clock(seconds));

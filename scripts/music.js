@@ -227,6 +227,7 @@ function run(argv) {
           name: clean(tp.name, 0),
           artist: clean(tp.artist, 0),
           album: clean(tp.album, 0),
+          number: tp.trackNumber > 0 ? tp.trackNumber : null,
           duration: clean(tp.duration, 0),
         };
       } else {

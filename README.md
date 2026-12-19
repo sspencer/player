@@ -75,7 +75,7 @@ The buttons control playback, skipping, shuffle, repeat, mute, and full
 screen where supported. With focus outside the controls, press **Space**
 to play or pause, **←** or **→** to skip, and **M** to mute or unmute.
 
-Choose **Vinyl**, **Cassette**, or **Artwork** at the top of the page without
+Choose **Vinyl**, **Cassette**, **CD**, or **Artwork** at the top of the page without
 interrupting playback. Artwork shows a still cover and keeps the timeline
 running. Tap the cover to see the track list instantly. In Vinyl and Cassette
 modes, tap the palette to customize the deck. Each browser remembers your
@@ -118,11 +118,20 @@ stripes match the album artwork while the plastic keeps its selected color.
 The label shows the artist and
 album alongside a miniature cover. Tape winds from left to right as the track
 plays. The smaller reel turns faster. Seeking moves the tape, and pausing
-stops both reels. Both decks respect Reduce Motion.
+stops both reels. All three decks respect Reduce Motion.
+
+### CD
+
+![CD deck with an iridescent disc and green seven-segment display](docs/cd.jpg)
+
+The disc spins while Music plays, with the album cover on the center label.
+The display shows the album track number, elapsed time, playback state,
+shuffle, and repeat. Dashes replace a missing track number. Drag the timeline
+to preview a time on the display.
 
 ### On the back
 
-Tap the sleeve or cassette to flip it over. Scroll through the album tracks
+Tap the sleeve, cassette, or CD deck to flip it over. Scroll through the album tracks
 and durations, with the current song highlighted. Tap **×** or press **Esc**
 to flip back. The list follows song changes while it's open.
 
@@ -329,7 +338,7 @@ the server. Restarting with unchanged web files leaves the button hidden.
 ### Track details
 
 Playback responses include the Music player `state`, elapsed `position`, and
-a compact `track` summary. Both `position` and `duration` are in seconds.
+a compact `track` summary. The `number` field is the album track number. Both `position` and `duration` are in seconds.
 Unavailable values are `null`. When Music is closed, `/now` reports
 `stopped` with a null position and track without opening Music.
 
@@ -341,6 +350,7 @@ Unavailable values are `null`. When Music is closed, `/now` reports
     "name": "Take Five",
     "artist": "The Dave Brubeck Quartet",
     "album": "Time Out",
+    "number": 3,
     "duration": 324
   }
 }

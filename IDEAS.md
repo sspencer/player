@@ -19,7 +19,7 @@
 - [ ] Hide controls after inactivity for an ambient display.
 - [x] Switch to a cassette deck with interchangeable shells, a handwritten label,
   and reels whose speed and tape levels follow playback.
-- [ ] Add a CD deck with an iridescent disc and a retro digital display.
+- [x] Add a CD deck with an iridescent disc and a retro digital display.
 
 ## Everyday use
 
