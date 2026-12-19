@@ -150,13 +150,11 @@ dialog button,dialog button:hover{background:var(--accent);color:#1d1515;font-we
 /* Deck selector and finish controls */
 header{z-index:3}
 .decks{position:relative;margin-left:auto;letter-spacing:normal;text-transform:none}
-#deckToggle{font-size:13px;height:34px;padding:0 12px;gap:7px;border:1px solid #ffffff36;color:var(--text)}
+#deckToggle{width:38px;height:34px;padding:0;justify-content:center;border:1px solid #ffffff36;border-radius:20px;color:var(--text)}
 .decks button{display:flex;gap:8px;padding:0 14px;width:auto;height:36px;border-radius:22px;font-size:14px;font-weight:600;color:var(--quiet)}
 .decks svg,#finish svg{width:20px;height:20px}
 #deckToggle svg{stroke:var(--accent)}
 #deckMenu [aria-checked=true]{background:var(--accent);color:var(--ink)}
-#deckToggle:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg);margin-left:2px}
-#deckToggle[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
 #deckMenu{position:absolute;top:calc(100% + 6px);left:0;z-index:2;width:178px;padding:6px;max-height:var(--menu-space);overflow:auto;overscroll-behavior:contain;background:color-mix(in srgb,var(--ink) 94%,transparent);backdrop-filter:blur(20px);border:1px solid #fff3;border-radius:24px;box-shadow:0 12px 36px #0006}
 #deckMenu button{width:100%;height:44px;gap:12px}
 #deckMenu button:focus-visible{outline-offset:-2px}
@@ -367,10 +365,6 @@ body:has(#library[open]){overflow:hidden}
  #find span,#browse span{display:none}
  #find,#browse{width:38px;padding:0;justify-content:center}
  #deckMenu{left:auto;right:-92px}
-}
-@container (max-width:375px){
- #deckToggle{font-size:0;gap:0;padding:0 11px}
- #deckToggle:after{margin-left:8px}
 }
 @container (max-width:315px){
  .caption{gap:5px}
@@ -717,8 +711,8 @@ function chooseDeck(deck) {
   for(const button of decks) {
     button.setAttribute('aria-checked',String(button.value===deck));
     if(button.value===deck) {
-      deckToggle.innerHTML=button.innerHTML;
-      deckToggle.setAttribute('aria-label','Display mode: '+button.textContent);
+      deckToggle.replaceChildren(button.querySelector('svg').cloneNode(true));
+      label(deckToggle,'Display mode: '+button.textContent);
     }
   }
   if(!deckMenu.hidden) {
