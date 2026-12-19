@@ -149,6 +149,7 @@
     "dev": "ray develop",
     "fix-lint": "ray lint --fix",
     "lint": "ray lint",
+    "test": "node --test test/api.test.mjs",
     "typecheck": "tsc --noEmit"
   }
 }
