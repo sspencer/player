@@ -1,7 +1,7 @@
 import { Icon, launchCommand, LaunchType, MenuBarExtra, open, showHUD } from "@raycast/api";
 import { useEffect, useState } from "react";
-import { get, Playback, post, serverUrl } from "./api";
-import { Control, controls } from "./shared";
+import { get, Playback, post, serverUrl, Snapshot } from "./api";
+import { runControl } from "./shared";
 
 function shorten(text: string, length = 32): string {
   return text.length > length ? text.slice(0, length - 1).trimEnd() + "…" : text;
@@ -20,9 +20,10 @@ export default function Command() {
       .finally(() => setLoading(false));
   }, []);
 
-  async function run(control: Control) {
+  async function toggleShuffle() {
     try {
-      await showHUD(await controls[control].run());
+      const result = await post<Pick<Snapshot, "shuffle">>("/shuffle");
+      await showHUD(`Shuffle ${result.shuffle ? "on" : "off"}`);
     } catch (failure) {
       await showHUD(`⚠️ ${(failure as Error).message}`);
     }
@@ -54,24 +55,20 @@ export default function Command() {
         <MenuBarExtra.Item
           title={playing ? "Pause" : "Play"}
           icon={playing ? Icon.Pause : Icon.Play}
-          onAction={() => run("toggle")}
+          onAction={() => runControl("toggle")}
         />
-        <MenuBarExtra.Item title="Next Track" icon={Icon.Forward} onAction={() => run("next")} />
-        <MenuBarExtra.Item title="Previous Track" icon={Icon.Rewind} onAction={() => run("previous")} />
+        <MenuBarExtra.Item title="Next Track" icon={Icon.Forward} onAction={() => runControl("next")} />
+        <MenuBarExtra.Item title="Previous Track" icon={Icon.Rewind} onAction={() => runControl("previous")} />
       </MenuBarExtra.Section>
       <MenuBarExtra.Section>
-        <MenuBarExtra.Item title="Raise Volume" icon={Icon.SpeakerUp} onAction={() => run("volumeUp")} />
-        <MenuBarExtra.Item title="Lower Volume" icon={Icon.SpeakerDown} onAction={() => run("volumeDown")} />
-        <MenuBarExtra.Item title="Mute or Unmute" icon={Icon.SpeakerOff} onAction={() => run("mute")} />
+        <MenuBarExtra.Item title="Raise Volume" icon={Icon.SpeakerUp} onAction={() => runControl("volumeUp")} />
+        <MenuBarExtra.Item title="Lower Volume" icon={Icon.SpeakerDown} onAction={() => runControl("volumeDown")} />
+        <MenuBarExtra.Item title="Mute or Unmute" icon={Icon.SpeakerOff} onAction={() => runControl("mute")} />
       </MenuBarExtra.Section>
       <MenuBarExtra.Section>
         <MenuBarExtra.Item title="Open Now Playing" icon={Icon.AppWindow} onAction={openNowPlaying} />
         {webUrl ? <MenuBarExtra.Item title="Open Web Player" icon={Icon.Globe} onAction={() => open(webUrl)} /> : null}
-        <MenuBarExtra.Item
-          title="Shuffle"
-          icon={Icon.Shuffle}
-          onAction={() => post("/shuffle").then(() => undefined)}
-        />
+        <MenuBarExtra.Item title="Shuffle" icon={Icon.Shuffle} onAction={toggleShuffle} />
       </MenuBarExtra.Section>
     </MenuBarExtra>
   );
