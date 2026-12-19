@@ -111,8 +111,9 @@ audio focus from other apps while Music plays.
 
 ### Display modes
 
-Tap the current mode at the top to choose **Vinyl**, **Cassette**, **CD**,
-**Artwork**, or **Cinema**. The dropdown stays open until you choose a mode,
+Tap the mode button beside Search and Playlists to choose **Vinyl**, **Cassette**, **CD**,
+**Artwork**, or **Cinema**. On narrow panels the buttons show icons only.
+The dropdown stays open until you choose a mode,
 tap outside it, tap the current mode again, or press **Esc**.
 Keys **1**–**5** switch modes directly without interrupting playback.
 

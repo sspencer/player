@@ -12,7 +12,7 @@
 
 ## Decks and display
 
-- [x] Show display modes in a vertical dropdown with icons and a checkmark for the current mode.
+- [x] Show display modes in a vertical dropdown beside Search and Playlists.
 - [x] Add Cinema mode with full-screen artwork and a large serif title.
 - [x] Use two colors from the cover for the other modes, with matching text and controls.
 - [x] Flip the sleeve to read the album track listing.
