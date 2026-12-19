@@ -245,19 +245,31 @@ static uint64_t fingerprint(NSData *data) {
     }
 
     // Drain the pipe before waiting. A cover can be larger than the pipe buffer.
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:20];
     NSUInteger limit = artwork ? 12 * 1024 * 1024 : 256 * 1024;
     NSMutableData *output = [NSMutableData data];
     NSFileHandle *reader = pipe.fileHandleForReading;
+    int fd = reader.fileDescriptor;
+    BOOL failed = NO;
     while (output.length <= limit) {
-        @autoreleasepool {
-            NSData *chunk = [reader readDataUpToLength:65536 error:&error];
-            if (!chunk.length) break;
-            [output appendData:chunk];
-        }
+        int ms = (int)(deadline.timeIntervalSinceNow * 1000);
+        if (ms <= 0) { failed = YES; break; }
+        struct pollfd ready = {.fd = fd, .events = POLLIN};
+        int n = poll(&ready, 1, ms);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { failed = YES; break; }
+        NSUInteger used = output.length;
+        output.length = used + 65536;
+        ssize_t got = read(fd, (char *)output.mutableBytes + used, 65536);
+        output.length = used + (got > 0 ? got : 0);
+        if (got < 0 && errno == EINTR) continue;
+        if (got < 0) { failed = YES; break; }
+        if (!got) break;
     }
     [reader closeAndReturnError:nil];
+    if ((failed || output.length > limit) && task.running) [task terminate];
     [task waitUntilExit];
-    return (!error && !task.terminationStatus && output.length <= limit) ? output : nil;
+    return (!failed && !task.terminationStatus && output.length <= limit) ? output : nil;
 }
 
 - (NSDictionary *)query:(NSString *)action value:(NSInteger)value {
