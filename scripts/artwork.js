@@ -27,7 +27,7 @@ function run() {
           null,
           null,
         );
-        trusted = !!(data && data.length);
+        trusted = !!(data && Number(data.length));
       } else if (!ObjC.unwrap(url.scheme) && get("Album") === p.album) {
         // Now Playing can report an opaque ID for artwork held by Music.
         // Keep the album line so the server checks the raw image for reuse.
@@ -48,7 +48,7 @@ function run() {
       return;
     }
   }
-  if (!data || !data.length || identity(p) !== identity(m.currentTrack.properties()))
+  if (!data || !Number(data.length) || identity(p) !== identity(m.currentTrack.properties()))
     return;
   var id = p.persistentID || p.id || "";
   // An empty album tells the server this image already matched the song.

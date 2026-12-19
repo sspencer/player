@@ -6,7 +6,7 @@ function run(argv) {
   var src = 'tell application "Music" to return raw data of artwork 1 of track id ' +
     id + ' of library playlist 1';
   var result = $.NSAppleScript.alloc.initWithSource(src).executeAndReturnError(null);
-  if (!result || !result.data || !result.data.length) return;
+  if (!result || !result.data || !Number(result.data.length)) return;
   var image = $.NSImage.alloc.initWithData(result.data);
   if (!image || !image.isValid) return;
   var thumb = $.NSImage.alloc.initWithSize($.NSMakeSize(112,112));
