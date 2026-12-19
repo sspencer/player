@@ -89,31 +89,40 @@ function run(argv) {
     if (!running) m.launch();
     var library = m.libraryPlaylists[0].tracks;
     if (action === "album/play") {
-      var first = library.byId(Number(argv[1])), anchor;
-      try { anchor = first.properties(); } catch (e) {}
-      if (!anchor || !anchor.name) return JSON.stringify({error:"Song no longer available", code:"song_unavailable"});
-      if (!anchor.album) return JSON.stringify({error:"Song has no album", code:"album_unavailable"});
-      // Match the search index: the same album title and album artist.
-      var owner = anchor.albumArtist || anchor.artist;
-      var found = library.whose({album: anchor.album});
-      var ids = found.id(), artists = found.artist(), albumArtists = found.albumArtist(),
-        discs = found.discNumber(), numbers = found.trackNumber();
-      var order = ids.map(function(id, i) {
-        return {id:id, owner:albumArtists[i] || artists[i], disc:discs[i] || 1, number:numbers[i] || 0};
-      }).filter(function(t) { return t.owner === owner; }).sort(function(a, b) {
-        return a.disc - b.disc || a.number - b.number;
-      });
-      var start = order.findIndex(function(t) { return t.id === anchor.id; });
-      if (start < 0) return JSON.stringify({error:"Song no longer available", code:"song_unavailable"});
-      var queues = m.userPlaylists.whose({name: albumQueue, smart: false})();
-      var queue = queues.length ? queues[0] : m.make({new: "userPlaylist", withProperties: {name: albumQueue}});
-      try { m.delete(queue.tracks); } catch (e) {}
-      order.forEach(function(t) { m.duplicate(library.byId(t.id), {to: queue}); });
-      if (queue.tracks.length !== order.length) throw Error("Album queue incomplete");
-      // Shuffle would ignore the album order the listener asked for.
-      m.shuffleEnabled = false;
-      m.play(queue.tracks[start]);
-      return JSON.stringify({id:anchor.id, name:anchor.name, album:anchor.album, tracks:order.length});
+      // Report Music's error so the remote can show why the album didn't start.
+      try {
+        var first = library.byId(Number(argv[1])), anchor;
+        try { anchor = first.properties(); } catch (e) {}
+        if (!anchor || !anchor.name) return JSON.stringify({error:"Song no longer available", code:"song_unavailable"});
+        if (!anchor.album) return JSON.stringify({error:"Song has no album", code:"album_unavailable"});
+        // Match the search index: the same album title and album artist.
+        var owner = anchor.albumArtist || anchor.artist;
+        var found = library.whose({album: anchor.album});
+        var ids = found.id(), artists = found.artist(), albumArtists = found.albumArtist(),
+          discs = found.discNumber(), numbers = found.trackNumber();
+        var order = ids.map(function(id, i) {
+          return {id:id, owner:albumArtists[i] || artists[i], disc:discs[i] || 1, number:numbers[i] || 0};
+        }).filter(function(t) { return t.owner === owner; }).sort(function(a, b) {
+          return a.disc - b.disc || a.number - b.number;
+        });
+        var start = order.findIndex(function(t) { return t.id === anchor.id; });
+        if (start < 0) return JSON.stringify({error:"Song no longer available", code:"song_unavailable"});
+        // Music rejects `smart` inside whose(), so check it per playlist.
+        var queues = m.userPlaylists.whose({name: albumQueue})().filter(function(p) { return !p.smart(); });
+        var queue = queues.length ? queues[0] : m.make({new: "userPlaylist", withProperties: {name: albumQueue}});
+        try { m.delete(queue.tracks); } catch (e) {}
+        // Music keeps a playlist's order only when it plays the playlist
+        // itself, not one of its tracks, so the queue starts at the chosen song.
+        var rest = order.slice(start);
+        rest.forEach(function(t) { m.duplicate(library.byId(t.id), {to: queue}); });
+        if (queue.tracks.length !== rest.length) throw Error("Album queue incomplete");
+        // Shuffle would ignore the album order the listener asked for.
+        m.shuffleEnabled = false;
+        m.play(queue);
+        return JSON.stringify({id:anchor.id, name:anchor.name, album:anchor.album, tracks:order.length});
+      } catch (e) {
+        return JSON.stringify({error:"Couldn't play the album: " + e.message, code:"album_failed"});
+      }
     }
     if (action === "library") {
       // Read columns in bulk instead of sending Apple events for every track.

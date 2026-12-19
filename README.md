@@ -174,9 +174,11 @@ accents, so “cafe” also finds “Café”.
 Select a song to play it immediately. Open an album to see its tracks in
 disc and track order, or choose an artist to browse their albums and songs.
 Selecting a song inside an album plays the album in order from that song,
-with shuffle turned off. Music can only continue in order from a playlist,
-so the player fills a playlist named **Player Album** with the album and
-reuses it each time. It appears in Music's sidebar and syncs like any other
+with shuffle turned off. Music keeps a playlist's order only when it plays
+the whole playlist, so the player fills a playlist named **Player Album**
+with the rest of the album, starting at that song, and reuses it each time.
+Previous on the first song restarts it rather than going back to earlier
+tracks. It appears in Music's sidebar and syncs like any other
 playlist if iCloud Music Library is on. The player's playlist browser hides it.
 
 ### Turntable
@@ -446,7 +448,7 @@ Every error response is JSON with a readable `error` message and a stable
 
 | Status | Codes |
 | --- | --- |
-| 400 | `bad_request`, `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album`, `song_unavailable`, `album_unavailable`, `playlist_unavailable`, `playlist_empty` |
+| 400 | `bad_request`, `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album`, `song_unavailable`, `album_unavailable`, `album_failed`, `playlist_unavailable`, `playlist_empty` |
 | 401 | `unauthorized` |
 | 403 | `forbidden` |
 | 404 | `not_found`, `no_artwork` |
@@ -480,8 +482,9 @@ curl -X POST 'http://127.0.0.1:8888/album/play?id=42'
 ```
 
 `/album/play` returns `id`, `name`, `album`, and `tracks` (the album's track
-count). It returns HTTP 400 with `song_unavailable` for an unknown track or
-`album_unavailable` for a song without an album. See the
+count). It returns HTTP 400 with `song_unavailable` for an unknown track,
+`album_unavailable` for a song without an album, or `album_failed` with
+Music's reason if the queue can't be built. See the
 [web player's album playback](#search-the-music-library) for how it keeps
 the order.
 
