@@ -325,15 +325,20 @@ header. It reconnects automatically if the connection drops.
 The `nextUp` field is either `null` or an object with `name`, `artist`, and
 `source` (`queue`, `playlist`, or `repeat`). Reading it never advances playback.
 
-Each snapshot includes `uiVersion`, a fingerprint of the embedded page,
-service worker, manifest, and icons. If it differs from the open page’s
-version, a **Refresh** button appears next to **Player** in the header. On
-small screens, look for the refresh icon in the upper left. Click it
-to load the updated player. Music keeps playing on the Mac. If authentication
-is enabled, enter your token again after refreshing.
+### Update notification
 
-This works with uncommitted changes as soon as you rebuild and restart
-the server. Restarting with unchanged web files leaves the button hidden.
+The browser compares its build fingerprint with the `X-Player-Version`
+response header on each connection to `/events` and with `uiVersion` in
+each snapshot. If the stream goes silent for 15 seconds, it reconnects.
+
+When the versions differ, an **Update** button appears beside **Player**.
+On small screens, look for the refresh icon in the upper left. Click it to
+reload the page. Music keeps playing on the Mac. If authentication is
+enabled, enter your token again after refreshing.
+
+The Makefile fingerprints the server sources, automation scripts, and web
+assets with SHA-256. Uncommitted edits count once the rebuilt server starts.
+Restarting an unchanged build leaves the button hidden.
 
 ### Track details
 

@@ -1,5 +1,4 @@
 #import "Player.h"
-#import <CommonCrypto/CommonDigest.h>
 #import <arpa/inet.h>
 #import <fcntl.h>
 #import <unistd.h>
@@ -21,24 +20,8 @@ static const unsigned char largeIcon[] = {
 #embed "web/icon-512.png"
 };
 
-// Fingerprint the embedded browser assets once, independent of Git and build time.
-static NSString *uiVersion(void) {
-    static NSString *version;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        CC_SHA256_CTX ctx;
-        unsigned char digest[CC_SHA256_DIGEST_LENGTH];
-        CC_SHA256_Init(&ctx);
-        CC_SHA256_Update(&ctx, page, sizeof page);
-        CC_SHA256_Update(&ctx, manifest, sizeof manifest);
-        CC_SHA256_Update(&ctx, worker, sizeof worker);
-        CC_SHA256_Update(&ctx, smallIcon, sizeof smallIcon);
-        CC_SHA256_Update(&ctx, largeIcon, sizeof largeIcon);
-        CC_SHA256_Final(digest, &ctx);
-        version = [[NSData dataWithBytes:digest length:sizeof digest] base64EncodedStringWithOptions:0];
-    });
-    return version;
-}
+static_assert(sizeof(PLAYER_BUILD_ID) == 65, "Missing build fingerprint");
+static NSString *const uiVersion = @PLAYER_BUILD_ID;
 
 // The public shell must load before the user can enter a bearer token.
 static NSDictionary *publicAssets(void) {
@@ -46,7 +29,7 @@ static NSDictionary *publicAssets(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSString *html = [[NSString alloc] initWithBytes:page length:sizeof page encoding:NSUTF8StringEncoding];
-        html = [html stringByReplacingOccurrencesOfString:@"__UI_VERSION__" withString:uiVersion()];
+        html = [html stringByReplacingOccurrencesOfString:@"__UI_VERSION__" withString:uiVersion];
         assets = @{
             @"/": @[@"text/html; charset=utf-8", [html dataUsingEncoding:NSUTF8StringEncoding]],
             @"/manifest.webmanifest": @[@"application/manifest+json", [NSData dataWithBytes:manifest length:sizeof manifest]],
@@ -236,9 +219,9 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     @synchronized (_streams) {
         int stream = _streams.count < 16 ? fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
         if (stream < 0) return fail(fd, 503, @"stream unavailable");
-        NSData *head = utf8(@"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+        NSData *head = utf8([NSString stringWithFormat:@"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
             "Cache-Control: no-cache, no-store\r\nX-Accel-Buffering: no\r\n"
-            "Connection: close\r\n\r\n: connected\n\n");
+            "X-Player-Version: %@\r\nConnection: close\r\n\r\n: connected\n\n", uiVersion]);
         if (send(stream, head.bytes, head.length, MSG_DONTWAIT) != (ssize_t)head.length) {
             close(stream);
             return 503;
@@ -253,7 +236,7 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     @synchronized (_streams) { if (!_streams.count) return; }
     NSMutableDictionary *snapshot = [[_music query:@"events" value:0] mutableCopy];
     if (!snapshot) snapshot = [@{@"error":@"Music unavailable"} mutableCopy];
-    snapshot[@"uiVersion"] = uiVersion();
+    snapshot[@"uiVersion"] = uiVersion;
     NSMutableData *frame = [utf8(@"data: ") mutableCopy];
     [frame appendData:json(snapshot)];
     [frame appendBytes:"\n" length:1];

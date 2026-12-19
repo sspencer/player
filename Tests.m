@@ -195,7 +195,9 @@ static void testEvents(void) {
     int streams[16];
     for (int i=0; i<16; i++) {
         streams[i] = connectTo(s, @"GET /events HTTP/1.1\r\n\r\n");
-        assert([receive(streams[i]) containsString:@"text/event-stream"]);
+        NSString *headers = receive(streams[i]);
+        assert([headers containsString:@"text/event-stream"]);
+        assert([headers containsString:@"X-Player-Version: " PLAYER_BUILD_ID]);
     }
     assert([get(s, @"/events") containsString:@"503 Service Unavailable"]);
     [s publish];
