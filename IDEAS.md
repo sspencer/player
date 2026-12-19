@@ -18,9 +18,9 @@ Numbers stay fixed so ideas can be referenced by number.
   block DNS rebinding when authentication is off.
 - [ ] **5.** Require `POST` for commands that change playback or volume so link
   previews, prefetching, and crawlers cannot trigger them.
-- [ ] **6.** Return every error as JSON with a stable `code` field instead of mixing
+- [x] **6.** Return every error as JSON with a stable `code` field instead of mixing
   plain text and JSON.
-- [ ] **7.** Add a lightweight `/health` endpoint that reports version and uptime
+- [x] **7.** Add a lightweight `/health` endpoint that reports version and uptime
   without querying Music.
 - [ ] **8.** Listen on IPv6 or dual-stack in addition to IPv4.
 

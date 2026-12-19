@@ -319,7 +319,8 @@ install a root, use a certificate from a CA the device already trusts.
 Configure a token to require an `Authorization: Bearer <token>` header on
 every API endpoint, including `/events`, `/artwork`, `/album`, and `/info`.
 The page, manifest, icons, and service worker remain public so the app can
-open and ask for the token. The page keeps the token in memory until you
+open and ask for the token. `GET /health` is public too, so scripts and
+monitors can check that the server is up. The page keeps the token in memory until you
 reload or close it.
 
 For example, generate a random token and start the server in the background
@@ -363,6 +364,7 @@ requests that play a track or playlist.
 
 | Path | Action | Success response |
 | --- | --- | --- |
+| `/health` | Check that the server is up without contacting Music | Health JSON |
 | `/now` | Read the current track without changing playback | Playback JSON |
 | `/events` | Subscribe to live player updates | `text/event-stream` |
 | `/artwork` | Get the current cover, or HTTP 404 if unavailable | JPEG, PNG, GIF, or WebP |
@@ -402,6 +404,33 @@ The result stays between 0 and 100. `/volume/set` requires an integer
 
 All volume endpoints, including `/mute`, return the Mac's current output level and mute status
 after any changes. For example, a response might be `{"volume":42,"muted":false}`.
+
+### Errors
+
+Every error response is JSON with a readable `error` message and a stable
+`code` that clients can test, for example
+`{"error":"invalid volume amount","code":"invalid_amount"}`.
+
+| Status | Codes |
+| --- | --- |
+| 400 | `bad_request`, `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album`, `song_unavailable`, `playlist_unavailable`, `playlist_empty` |
+| 401 | `unauthorized` |
+| 403 | `forbidden` |
+| 404 | `not_found`, `no_artwork` |
+| 405 | `method_not_allowed` |
+| 500 | `music_failed`, `volume_failed`, `library_unavailable` |
+| 503 | `stream_unavailable` |
+
+### Health check
+
+`/health` answers without contacting Music, so it is fast and never
+launches the app. `GET /health` needs no token. It returns `status`,
+`version`, `build` (the same fingerprint as `X-Player-Version`),
+`started_at`, and `uptime_seconds`.
+
+```sh
+curl http://127.0.0.1:8888/health
+```
 
 ### Library search
 

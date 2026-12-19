@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "684c8020-69f9-549b-ade1-439f1c4819f9",
     "name": "player",
-    "description": "HTTP API for [`player`](https://github.com/sspencer/player), a web remote for the macOS Music app.\nEvery request in this collection maps to a route in `Server.m`.\n\n## Getting started\n\n1. Build and start the server on the Mac running Music: `make && ./player`.\n2. Set the collection variables (**player → Variables**):\n   - `baseUrl`: `http://127.0.0.1:8888` on the Mac itself, or `http://mac-mini.local:8888` from another device.\n     Use `https://…` when the server runs with `--tls`.\n   - `token`: the bearer token if the server has one (`PLAYER_TOKEN`, `--token`, or `token =` in\n     `~/.config/player/config.ini`). Leave empty when authentication is off.\n     Put the real token in **Current value** only so it is not synced or exported.\n3. Run **Status → Now playing** to confirm the connection.\n\nThe first command that controls Music may trigger a macOS automation permission prompt on the Mac.\n\n## Folders\n\n| Folder | Purpose | Changes playback? |\n| --- | --- | --- |\n| Web app (public) | Page, manifest, service worker, icons. No auth. | No |\n| Status | `/info`, `/now`, `/album`, `/events` | No |\n| Artwork | Current cover and library thumbnails | No |\n| Library | Search and play library songs | `/track/play` only |\n| Playlists | List and start playlists | `/playlist/play` only |\n| Playback | Play, pause, skip, seek, shuffle, repeat | **Yes** |\n| Volume | Mac system output volume and mute | **Yes** (except Get volume) |\n| Error cases | 400 / 401 / 403 / 404 / 405 responses | No |\n\n## Conventions\n\n- **Methods:** every API path accepts both `GET` and `POST`; anything else is `405`. This collection uses\n  `GET` for reads and `POST` for commands, but the server does not enforce the distinction.\n  Request bodies are ignored; all parameters go in the query string.\n- **Authentication:** the collection sends `Authorization: Bearer {{token}}` on every request except the\n  public web assets. Missing, wrong, or duplicate credentials return `401 unauthorized`.\n  Plain HTTP exposes the token on the network, so prefer `--tls` or an SSH tunnel off the Mac.\n- **Responses:** JSON success bodies end with a newline. Errors are one-line `text/plain` messages unless an\n  endpoint documents a JSON `error`. All responses send `Cache-Control: no-store` and `Connection: close`.\n- **Unavailable values** are `null` (for example `position` and `track` when Music is stopped).\n- **IDs:** there are two kinds of track ID.\n  - Numeric **library ID** (`id` in `/search` results) for `/thumbnail`, `/track/play`, and `/search?album=`.\n  - Hex **persistentID** (`id` in `/events`, `track.persistentID` in `/info`) for `/artwork?id=`.\n\n## Request chaining\n\nTest scripts store IDs in collection variables so later requests work without copy-pasting:\n\n| Request | Sets |\n| --- | --- |\n| Status → Server info | `currentTrackPersistentId` |\n| Library → Search library | `trackId` (first result) |\n| Playlists → List playlists | `playlistId` (first playlist) |\n\n## HTTPS\n\nWith `./player --tls ~/.config/player/player.p12` the whole API, including `/events`, is HTTPS only.\nIf the certificate comes from mkcert, add mkcert's `rootCA.pem` under **Settings → Certificates → CA\ncertificates** in Postman, or turn off SSL certificate verification for local testing.",
+    "description": "HTTP API for [`player`](https://github.com/sspencer/player), a web remote for the macOS Music app.\nEvery request in this collection maps to a route in `Server.m`.\n\n## Getting started\n\n1. Build and start the server on the Mac running Music: `make && ./player`.\n2. Set the collection variables (**player → Variables**):\n   - `baseUrl`: `http://127.0.0.1:8888` on the Mac itself, or `http://mac-mini.local:8888` from another device.\n     Use `https://…` when the server runs with `--tls`.\n   - `token`: the bearer token if the server has one (`PLAYER_TOKEN`, `--token`, or `token =` in\n     `~/.config/player/config.ini`). Leave empty when authentication is off.\n     Put the real token in **Current value** only so it is not synced or exported.\n3. Run **Status → Now playing** to confirm the connection.\n\nThe first command that controls Music may trigger a macOS automation permission prompt on the Mac.\n\n## Folders\n\n| Folder | Purpose | Changes playback? |\n| --- | --- | --- |\n| Web app (public) | Page, manifest, service worker, icons. No auth. | No |\n| Status | `/health`, `/info`, `/now`, `/album`, `/events` | No |\n| Artwork | Current cover and library thumbnails | No |\n| Library | Search and play library songs | `/track/play` only |\n| Playlists | List and start playlists | `/playlist/play` only |\n| Playback | Play, pause, skip, seek, shuffle, repeat | **Yes** |\n| Volume | Mac system output volume and mute | **Yes** (except Get volume) |\n| Error cases | 400 / 401 / 403 / 404 / 405 responses | No |\n\n## Conventions\n\n- **Methods:** every API path accepts both `GET` and `POST`; anything else is `405`. This collection uses\n  `GET` for reads and `POST` for commands, but the server does not enforce the distinction.\n  Request bodies are ignored; all parameters go in the query string.\n- **Authentication:** the collection sends `Authorization: Bearer {{token}}` on every request except the\n  public web assets and `GET /health`. Missing, wrong, or duplicate credentials return `401 unauthorized`.\n  Plain HTTP exposes the token on the network, so prefer `--tls` or an SSH tunnel off the Mac.\n- **Responses:** JSON bodies end with a newline. Errors are JSON with a stable `code` and a readable `error`\n  message (see **Error cases**). All responses send `Cache-Control: no-store` and `Connection: close`.\n- **Unavailable values** are `null` (for example `position` and `track` when Music is stopped).\n- **IDs:** there are two kinds of track ID.\n  - Numeric **library ID** (`id` in `/search` results) for `/thumbnail`, `/track/play`, and `/search?album=`.\n  - Hex **persistentID** (`id` in `/events`, `track.persistentID` in `/info`) for `/artwork?id=`.\n\n## Request chaining\n\nTest scripts store IDs in collection variables so later requests work without copy-pasting:\n\n| Request | Sets |\n| --- | --- |\n| Status → Server info | `currentTrackPersistentId` |\n| Library → Search library | `trackId` (first result) |\n| Playlists → List playlists | `playlistId` (first playlist) |\n\n## HTTPS\n\nWith `./player --tls ~/.config/player/player.p12` the whole API, including `/events`, is HTTPS only.\nIf the certificate comes from mkcert, add mkcert's `rootCA.pem` under **Settings → Certificates → CA\ncertificates** in Postman, or turn off SSL certificate verification for local testing.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -33,7 +33,7 @@
     {
       "id": "237379e8-5e6a-5c68-8ae2-5b88334520cb",
       "name": "Web app (public)",
-      "description": "Static assets embedded in the `player` executable. These are the **only** routes that skip\nbearer authentication, so the browser can load the app shell and then prompt for a token.\n\nOnly `GET` serves them. A `POST` to one of these paths falls through to API routing and returns `404 not found`.",
+      "description": "Static assets embedded in the `player` executable. These are the **only** routes that skip\nbearer authentication, so the browser can load the app shell and then prompt for a token.\n\nOnly `GET` serves them. A `POST` to one of these paths falls through to API routing and returns `404 not_found`.",
       "item": [
         {
           "id": "8ad9a21c-33b4-5ee4-a133-498569bb584e",
@@ -212,6 +212,80 @@
       "description": "Read-only endpoints. None of them change playback, and `/now` and `/info` never launch Music:\nwhen Music is closed they report `stopped` / `music.running: false` instead.",
       "item": [
         {
+          "id": "1428be75-578f-55d3-b367-5e703ae4d46f",
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Confirms the server is up without contacting Music, so it is fast and never launches the app.\n`GET /health` needs no token, which suits monitors, launchers, and scripts that only need to\nknow whether the server is reachable. Any query string or `POST` requires the token like\nother API endpoints.\n\n| Field | Description |\n| --- | --- |\n| `status` | Always `ok` |\n| `version` | Server version |\n| `build` | Build fingerprint, the same value as `X-Player-Version` on `/events` |\n| `started_at` | Server start time (ISO 8601) |\n| `uptime_seconds` | Seconds since the server started |",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "id": "e28e86e3-04f6-5e5a-9640-a75ade3a9c5a",
+              "name": "Healthy",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/health",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "health"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"status\": \"ok\",\n  \"version\": \"1.0.0\",\n  \"build\": \"<sha256 build id>\",\n  \"started_at\": \"2026-12-18T20:00:00Z\",\n  \"uptime_seconds\": 3600\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Status ok\", () => pm.expect(body.status).to.eql(\"ok\"));",
+                  "pm.test(\"Reports version and uptime\", () => pm.expect(body).to.include.keys(\"version\", \"build\", \"started_at\", \"uptime_seconds\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "id": "f5f29f71-75c4-5393-a78e-a6ec92b727db",
           "name": "Server info",
           "request": {
@@ -263,7 +337,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"server\": {\n    \"version\": \"1.0.0\",\n    \"bind\": \"0.0.0.0\",\n    \"port\": 8888,\n    \"pid\": 4242,\n    \"hostname\": \"mac-mini.local\",\n    \"started_at\": \"2026-12-18T20:00:00Z\",\n    \"uptime_seconds\": 3600,\n    \"endpoints\": [\n      \"/info\",\n      \"/now\",\n      \"/events\",\n      \"/artwork\",\n      \"/album\",\n      \"/search\",\n      \"/thumbnail\",\n      \"/track/play\",\n      \"/playlists\",\n      \"/playlist/play\",\n      \"/play\",\n      \"/pause\",\n      \"/resume\",\n      \"/toggle\",\n      \"/next\",\n      \"/previous\",\n      \"/seek\",\n      \"/shuffle\",\n      \"/repeat\",\n      \"/volume\",\n      \"/volume/up\",\n      \"/volume/down\",\n      \"/volume/set\",\n      \"/mute\"\n    ]\n  },\n  \"music\": {\n    \"running\": true,\n    \"playerState\": \"playing\",\n    \"shuffleEnabled\": false,\n    \"songRepeat\": \"off\",\n    \"soundVolume\": 100\n  },\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"trackNumber\": 3,\n    \"duration\": 324.5,\n    \"persistentID\": \"A1B2C3D4E5F60718\",\n    \"id\": 42\n  }\n}"
+              "body": "{\n  \"server\": {\n    \"version\": \"1.0.0\",\n    \"bind\": \"0.0.0.0\",\n    \"port\": 8888,\n    \"pid\": 4242,\n    \"hostname\": \"mac-mini.local\",\n    \"started_at\": \"2026-12-18T20:00:00Z\",\n    \"uptime_seconds\": 3600,\n    \"endpoints\": [\n      \"/health\",\n      \"/info\",\n      \"/now\",\n      \"/events\",\n      \"/artwork\",\n      \"/album\",\n      \"/search\",\n      \"/thumbnail\",\n      \"/track/play\",\n      \"/playlists\",\n      \"/playlist/play\",\n      \"/play\",\n      \"/pause\",\n      \"/resume\",\n      \"/toggle\",\n      \"/next\",\n      \"/previous\",\n      \"/seek\",\n      \"/shuffle\",\n      \"/repeat\",\n      \"/volume\",\n      \"/volume/up\",\n      \"/volume/down\",\n      \"/volume/set\",\n      \"/mute\"\n    ]\n  },\n  \"music\": {\n    \"running\": true,\n    \"playerState\": \"playing\",\n    \"shuffleEnabled\": false,\n    \"songRepeat\": \"off\",\n    \"soundVolume\": 100\n  },\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"trackNumber\": 3,\n    \"duration\": 324.5,\n    \"persistentID\": \"A1B2C3D4E5F60718\",\n    \"id\": 42\n  }\n}"
             },
             {
               "id": "3db750a8-b32e-5de2-81d7-10e142b34386",
@@ -520,7 +594,7 @@
                 "events"
               ]
             },
-            "description": "Server-sent event stream (`text/event-stream`). Postman shows each event as it arrives; press\n**Cancel** to close the stream. The connection stays open until you close it.\n\n- Starts with a `: connected` comment, then one `data: {json}` event whenever Music reports a\n  track or playback change, after each command, and at least every 5 seconds.\n- Each snapshot has the `/now` fields plus `id` (current track `persistentID`), `shuffle`,\n  `repeat`, `nextUp` (`null` or `{name, artist, source}` where source is `queue`, `playlist`\n  or `repeat`), `volume`, `muted`, and `uiVersion` (build fingerprint). On failure the\n  snapshot is `{\"error\":\"Music unavailable\",\"uiVersion\":\"…\"}`.\n- Response headers include `X-Player-Version` (build fingerprint) and `X-Player-Remote`\n  (`yes` when the client is not this Mac).\n- At most 16 concurrent streams. The 17th gets `503 stream unavailable`."
+            "description": "Server-sent event stream (`text/event-stream`). Postman shows each event as it arrives; press\n**Cancel** to close the stream. The connection stays open until you close it.\n\n- Starts with a `: connected` comment, then one `data: {json}` event whenever Music reports a\n  track or playback change, after each command, and at least every 5 seconds.\n- Each snapshot has the `/now` fields plus `id` (current track `persistentID`), `shuffle`,\n  `repeat`, `nextUp` (`null` or `{name, artist, source}` where source is `queue`, `playlist`\n  or `repeat`), `volume`, `muted`, and `uiVersion` (build fingerprint). On failure the\n  snapshot is `{\"error\":\"Music unavailable\",\"code\":\"music_unavailable\",\"uiVersion\":\"…\"}`.\n- Response headers include `X-Player-Version` (build fingerprint) and `X-Player-Remote`\n  (`yes` when the client is not this Mac).\n- At most 16 concurrent streams. The 17th gets `503 stream_unavailable`."
           },
           "response": [
             {
@@ -566,7 +640,7 @@
     {
       "id": "37d3370a-9dbb-5e1b-8f89-b08b3fdf1de0",
       "name": "Artwork",
-      "description": "Cover images. Responses are binary; Postman previews them in the **Body** tab.\nMissing or unreadable artwork returns `404 no artwork` (plain text).",
+      "description": "Cover images. Responses are binary; Postman previews them in the **Body** tab.\nMissing or unreadable artwork returns `404` with code `no_artwork`.",
       "item": [
         {
           "id": "5a5df8eb-67fc-583c-9594-12384324e502",
@@ -623,7 +697,7 @@
                 }
               ]
             },
-            "description": "Same as **Current cover**, but only returns the image if the current track's `persistentID`\nstill equals `id`. Otherwise it returns `404 no artwork`. The web player uses this to avoid\nshowing a previous song's cover after a skip.\n\n`id` is the hexadecimal `persistentID` (the `id` field in `/events` snapshots, or\n`track.persistentID` in `/info`), **not** the numeric library ID used by `/thumbnail`.\nRun **Status → Server info** first to fill `{{currentTrackPersistentId}}`.\n\nThe query string must be exactly `id=<persistentID>` with no other parameters."
+            "description": "Same as **Current cover**, but only returns the image if the current track's `persistentID`\nstill equals `id`. Otherwise it returns `404 no_artwork`. The web player uses this to avoid\nshowing a previous song's cover after a skip.\n\n`id` is the hexadecimal `persistentID` (the `id` field in `/events` snapshots, or\n`track.persistentID` in `/info`), **not** the numeric library ID used by `/thumbnail`.\nRun **Status → Server info** first to fill `{{currentTrackPersistentId}}`.\n\nThe query string must be exactly `id=<persistentID>` with no other parameters."
           },
           "response": [],
           "event": [
@@ -660,7 +734,7 @@
                 }
               ]
             },
-            "description": "A small JPEG cover for any library track, by numeric library ID (from `/search`). Thumbnails\nare cached in memory on the Mac (up to 8 MB). Returns `404 no artwork` when the track has no\ncover, or `400 missing id` / `400 invalid id` for a bad `id`.\n\nRun **Library → Search library** first to fill `{{trackId}}`."
+            "description": "A small JPEG cover for any library track, by numeric library ID (from `/search`). Thumbnails\nare cached in memory on the Mac (up to 8 MB). Returns `404 no_artwork` when the track has no\ncover, or `400 missing_id` / `400 invalid_id` for a bad `id`.\n\nRun **Library → Search library** first to fill `{{trackId}}`."
           },
           "response": [],
           "event": [
@@ -707,7 +781,7 @@
                 }
               ]
             },
-            "description": "Find songs whose title, artist, album, or album artist contains `q`. Matching ignores case\nand accents (\"cafe\" finds \"Café\").\n\n- `q` must be the **only** query parameter; adding `&…` returns `400 invalid query`.\n- `+` and percent-encoding are decoded. After trimming, the text must be 1-200 characters\n  (`400 invalid search text`).\n- `500 library unavailable` when Music cannot be read.\n\n**Test side effect:** saves the first result's `id` to `{{trackId}}`."
+            "description": "Find songs whose title, artist, album, or album artist contains `q`. Matching ignores case\nand accents (\"cafe\" finds \"Café\").\n\n- `q` must be the **only** query parameter; adding `&…` returns `400 invalid_query`.\n- `+` and percent-encoding are decoded. After trimming, the text must be 1-200 characters\n  (`400 invalid_search`).\n- `500 library_unavailable` when Music cannot be read.\n\n**Test side effect:** saves the first result's `id` to `{{trackId}}`."
           },
           "response": [
             {
@@ -778,11 +852,11 @@
               },
               "status": "Bad Request",
               "code": 400,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -794,7 +868,7 @@
                 }
               ],
               "cookie": [],
-              "body": "invalid search text\n"
+              "body": "{\n  \"error\": \"invalid search text\",\n  \"code\": \"invalid_search\"\n}"
             }
           ],
           "event": [
@@ -838,7 +912,7 @@
                 }
               ]
             },
-            "description": "All library tracks on the same album as track `album` (matched by album title **and** album\nartist). Returns an empty array when the track is unknown or has no album.\n`400 invalid album track id` for a non-numeric or out-of-range ID."
+            "description": "All library tracks on the same album as track `album` (matched by album title **and** album\nartist). Returns an empty array when the track is unknown or has no album.\n`400 invalid_album` for a non-numeric or out-of-range ID."
           },
           "response": [
             {
@@ -922,7 +996,7 @@
                 }
               ]
             },
-            "description": "Starts playing a library song immediately (launches Music if needed).\n\n- Success: `{\"id\": 42, \"name\": \"Take Five\"}`\n- `400 {\"error\":\"Song no longer available\"}` when the ID no longer exists.\n- `400 missing id` / `400 invalid id` for a bad `id`."
+            "description": "Starts playing a library song immediately (launches Music if needed).\n\n- Success: `{\"id\": 42, \"name\": \"Take Five\"}`\n- `400` with code `song_unavailable` when the ID no longer exists.\n- `400 missing_id` / `400 invalid_id` for a bad `id`."
           },
           "response": [
             {
@@ -1011,7 +1085,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"error\": \"Song no longer available\"\n}"
+              "body": "{\n  \"error\": \"Song no longer available\",\n  \"code\": \"song_unavailable\"\n}"
             }
           ],
           "event": [
@@ -1132,7 +1206,7 @@
                 }
               ]
             },
-            "description": "Starts a playlist from the beginning.\n\n- Success: `{\"id\": 1234, \"name\": \"Late Night Jazz\"}`\n- `400 {\"error\":\"Playlist no longer available\"}` or `400 {\"error\":\"Playlist is empty\"}`\n- `400 missing id` / `400 invalid id` for a bad `id`."
+            "description": "Starts a playlist from the beginning.\n\n- Success: `{\"id\": 1234, \"name\": \"Late Night Jazz\"}`\n- `400` with code `playlist_unavailable` or `playlist_empty`\n- `400 missing_id` / `400 invalid_id` for a bad `id`."
           },
           "response": [
             {
@@ -1221,7 +1295,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"error\": \"Playlist is empty\"\n}"
+              "body": "{\n  \"error\": \"Playlist is empty\",\n  \"code\": \"playlist_empty\"\n}"
             }
           ],
           "event": [
@@ -1243,7 +1317,7 @@
     {
       "id": "48486243-c44b-5fe7-92ba-5605dafc8b27",
       "name": "Playback",
-      "description": "Transport controls. **These change what the Mac is playing.** Each returns the playback\nsnapshot (`state`, `position`, `track`) after the change unless noted, and nudges `/events`\nlisteners to update early.\n\nIf the Music script fails, the server returns `500` with `{\"error\":\"Music command failed\",\"track\":null}`.",
+      "description": "Transport controls. **These change what the Mac is playing.** Each returns the playback\nsnapshot (`state`, `position`, `track`) after the change unless noted, and nudges `/events`\nlisteners to update early.\n\nIf the Music script fails, the server returns `500` with `{\"error\":\"Music command failed\",\"code\":\"music_failed\",\"track\":null}`.",
       "item": [
         {
           "id": "26f71817-2887-588a-bd62-0f64bc81d11f",
@@ -1333,7 +1407,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"error\": \"Music command failed\",\n  \"track\": null\n}"
+              "body": "{\n  \"error\": \"Music command failed\",\n  \"code\": \"music_failed\",\n  \"track\": null\n}"
             }
           ],
           "event": [
@@ -1777,7 +1851,7 @@
                 }
               ]
             },
-            "description": "Jumps to an absolute position, in whole seconds from the start of the track.\n\n- `position` is required: digits only, up to 8 of them (no decimals or signs).\n- `400 invalid position` for a missing or malformed value.\n- `500` when Music is closed."
+            "description": "Jumps to an absolute position, in whole seconds from the start of the track.\n\n- `position` is required: digits only, up to 8 of them (no decimals or signs).\n- `400 invalid_position` for a missing or malformed value.\n- `500` when Music is closed."
           },
           "response": [
             {
@@ -1848,11 +1922,11 @@
               },
               "status": "Bad Request",
               "code": 400,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -1864,7 +1938,7 @@
                 }
               ],
               "cookie": [],
-              "body": "invalid position\n"
+              "body": "{\n  \"error\": \"invalid position\",\n  \"code\": \"invalid_position\"\n}"
             }
           ],
           "event": [
@@ -2034,7 +2108,7 @@
     {
       "id": "48d0db4c-7691-54ae-a59c-6d671d0df5ba",
       "name": "Volume",
-      "description": "The **Mac's system output** volume and mute (not Music's own volume slider). Every endpoint\nreturns the level and mute status after any change: `{\"volume\": 42, \"muted\": false}`.\n\n`amount` rules: digits only, at most one `amount=` parameter, and a bare `amount` without a\nvalue is rejected. Violations return `400 invalid volume amount`.",
+      "description": "The **Mac's system output** volume and mute (not Music's own volume slider). Every endpoint\nreturns the level and mute status after any change: `{\"volume\": 42, \"muted\": false}`.\n\n`amount` rules: digits only, at most one `amount=` parameter, and a bare `amount` without a\nvalue is rejected. Violations return `400 invalid_amount`.",
       "item": [
         {
           "id": "0ac43387-890f-50a8-84e2-e348f882c7cc",
@@ -2124,7 +2198,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"error\": \"volume command failed\"\n}"
+              "body": "{\n  \"error\": \"volume command failed\",\n  \"code\": \"volume_failed\"\n}"
             }
           ],
           "event": [
@@ -2244,11 +2318,11 @@
               },
               "status": "Bad Request",
               "code": 400,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -2260,7 +2334,7 @@
                 }
               ],
               "cookie": [],
-              "body": "invalid volume amount\n"
+              "body": "{\n  \"error\": \"invalid volume amount\",\n  \"code\": \"invalid_amount\"\n}"
             }
           ],
           "event": [
@@ -2380,11 +2454,11 @@
               },
               "status": "Bad Request",
               "code": 400,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -2396,7 +2470,7 @@
                 }
               ],
               "cookie": [],
-              "body": "invalid volume amount\n"
+              "body": "{\n  \"error\": \"invalid volume amount\",\n  \"code\": \"invalid_amount\"\n}"
             }
           ],
           "event": [
@@ -2513,11 +2587,11 @@
               },
               "status": "Bad Request",
               "code": 400,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -2529,7 +2603,7 @@
                 }
               ],
               "cookie": [],
-              "body": "invalid volume amount\n"
+              "body": "{\n  \"error\": \"invalid volume amount\",\n  \"code\": \"invalid_amount\"\n}"
             }
           ],
           "event": [
@@ -2628,7 +2702,7 @@
     {
       "id": "f880229b-f725-524d-8a40-7ce5f5507414",
       "name": "Error cases",
-      "description": "Requests that demonstrate the server's error responses. Errors are plain text\n(`text/plain`, one line) except where an endpoint documents a JSON error. None of these\nchange playback.\n\n| Status | Body | When |\n| --- | --- | --- |\n| 400 | `bad request` | Malformed request line or headers, request target over 2048 bytes, headers over 8 KB |\n| 400 | endpoint-specific | Invalid query parameters (see each request) |\n| 401 | `unauthorized` | Token configured and the `Authorization` header is missing, wrong, or sent twice. Includes `WWW-Authenticate: Bearer`. |\n| 403 | `forbidden` | `Sec-Fetch-Site` header is anything other than `same-origin` or `none` (cross-site browser request) |\n| 404 | `not found` | Unknown path |\n| 405 | `method not allowed` | Any method other than `GET` or `POST` |\n| 500 | JSON `error` | The Music or volume script failed |\n| 503 | `stream unavailable` | More than 16 `/events` listeners |",
+      "description": "Requests that demonstrate the server's error responses. Every error is JSON with a stable\n`code` for programs and an `error` message for people, for example\n`{\"error\":\"invalid volume amount\",\"code\":\"invalid_amount\"}`. None of these change playback.\n\n| Status | `code` | When |\n| --- | --- | --- |\n| 400 | `bad_request` | Malformed request line or headers, request target over 2048 bytes, headers over 8 KB |\n| 400 | `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album` | Invalid query parameters (see each request) |\n| 400 | `song_unavailable`, `playlist_unavailable`, `playlist_empty` | `/track/play` or `/playlist/play` could not start |\n| 401 | `unauthorized` | Token configured and the `Authorization` header is missing, wrong, or sent twice. Includes `WWW-Authenticate: Bearer`. |\n| 403 | `forbidden` | `Sec-Fetch-Site` header is anything other than `same-origin` or `none` (cross-site browser request) |\n| 404 | `not_found` | Unknown path |\n| 404 | `no_artwork` | No cover for `/artwork` or `/thumbnail` |\n| 405 | `method_not_allowed` | Any method other than `GET` or `POST` |\n| 500 | `music_failed`, `volume_failed`, `library_unavailable` | A Music or volume script failed |\n| 503 | `stream_unavailable` | More than 16 `/events` listeners |",
       "item": [
         {
           "id": "668e34e3-2dc4-540e-8307-0f3370437993",
@@ -2681,11 +2755,11 @@
               },
               "status": "Unauthorized",
               "code": 401,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -2697,7 +2771,7 @@
                 }
               ],
               "cookie": [],
-              "body": "unauthorized\n"
+              "body": "{\n  \"error\": \"unauthorized\",\n  \"code\": \"unauthorized\"\n}"
             }
           ],
           "event": [
@@ -2711,7 +2785,11 @@
                   "    pm.test(\"Auth disabled on server\", () => pm.expect(pm.response.code).to.eql(200));",
                   "} else {",
                   "    pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
-                  "    pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"unauthorized\"));",
+                  "    pm.test(\"JSON error with code unauthorized\", () => {",
+                  "        const body = pm.response.json();",
+                  "        pm.expect(body.code).to.eql(\"unauthorized\");",
+                  "        pm.expect(body.error).to.be.a(\"string\").and.not.empty;",
+                  "    });",
                   "    pm.test(\"WWW-Authenticate: Bearer\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.eql(\"Bearer\"));",
                   "}"
                 ]
@@ -2765,11 +2843,11 @@
               },
               "status": "Forbidden",
               "code": 403,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -2781,7 +2859,7 @@
                 }
               ],
               "cookie": [],
-              "body": "forbidden\n"
+              "body": "{\n  \"error\": \"forbidden\",\n  \"code\": \"forbidden\"\n}"
             }
           ],
           "event": [
@@ -2791,7 +2869,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
-                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"forbidden\"));"
+                  "pm.test(\"JSON error with code forbidden\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"forbidden\");",
+                  "    pm.expect(body.error).to.be.a(\"string\").and.not.empty;",
+                  "});"
                 ]
               }
             }
@@ -2833,11 +2915,11 @@
               },
               "status": "Not Found",
               "code": 404,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -2849,7 +2931,7 @@
                 }
               ],
               "cookie": [],
-              "body": "not found\n"
+              "body": "{\n  \"error\": \"not found\",\n  \"code\": \"not_found\"\n}"
             }
           ],
           "event": [
@@ -2859,7 +2941,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
-                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"not found\"));"
+                  "pm.test(\"JSON error with code not_found\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"not_found\");",
+                  "    pm.expect(body.error).to.be.a(\"string\").and.not.empty;",
+                  "});"
                 ]
               }
             }
@@ -2901,11 +2987,11 @@
               },
               "status": "Method Not Allowed",
               "code": 405,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -2917,7 +3003,7 @@
                 }
               ],
               "cookie": [],
-              "body": "method not allowed\n"
+              "body": "{\n  \"error\": \"method not allowed\",\n  \"code\": \"method_not_allowed\"\n}"
             }
           ],
           "event": [
@@ -2927,7 +3013,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 405\", () => pm.response.to.have.status(405));",
-                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"method not allowed\"));"
+                  "pm.test(\"JSON error with code method_not_allowed\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"method_not_allowed\");",
+                  "    pm.expect(body.error).to.be.a(\"string\").and.not.empty;",
+                  "});"
                 ]
               }
             }
@@ -2985,11 +3075,11 @@
               },
               "status": "Bad Request",
               "code": 400,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -3001,7 +3091,7 @@
                 }
               ],
               "cookie": [],
-              "body": "invalid volume amount\n"
+              "body": "{\n  \"error\": \"invalid volume amount\",\n  \"code\": \"invalid_amount\"\n}"
             }
           ],
           "event": [
@@ -3011,7 +3101,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"invalid volume amount\"));"
+                  "pm.test(\"JSON error with code invalid_amount\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"invalid_amount\");",
+                  "    pm.expect(body.error).to.be.a(\"string\").and.not.empty;",
+                  "});"
                 ]
               }
             }
@@ -3055,11 +3149,11 @@
               },
               "status": "Bad Request",
               "code": 400,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -3071,7 +3165,7 @@
                 }
               ],
               "cookie": [],
-              "body": "missing id\n"
+              "body": "{\n  \"error\": \"missing id\",\n  \"code\": \"missing_id\"\n}"
             }
           ],
           "event": [
@@ -3081,7 +3175,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"missing id\"));"
+                  "pm.test(\"JSON error with code missing_id\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"missing_id\");",
+                  "    pm.expect(body.error).to.be.a(\"string\").and.not.empty;",
+                  "});"
                 ]
               }
             }
@@ -3147,11 +3245,11 @@
               },
               "status": "Bad Request",
               "code": 400,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -3163,7 +3261,7 @@
                 }
               ],
               "cookie": [],
-              "body": "invalid query\n"
+              "body": "{\n  \"error\": \"invalid query\",\n  \"code\": \"invalid_query\"\n}"
             }
           ],
           "event": [
@@ -3173,7 +3271,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"invalid query\"));"
+                  "pm.test(\"JSON error with code invalid_query\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"invalid_query\");",
+                  "    pm.expect(body.error).to.be.a(\"string\").and.not.empty;",
+                  "});"
                 ]
               }
             }
@@ -3215,11 +3317,11 @@
               },
               "status": "Bad Request",
               "code": 400,
-              "_postman_previewlanguage": "text",
+              "_postman_previewlanguage": "json",
               "header": [
                 {
                   "key": "Content-Type",
-                  "value": "text/plain"
+                  "value": "application/json"
                 },
                 {
                   "key": "Cache-Control",
@@ -3231,7 +3333,7 @@
                 }
               ],
               "cookie": [],
-              "body": "invalid position\n"
+              "body": "{\n  \"error\": \"invalid position\",\n  \"code\": \"invalid_position\"\n}"
             }
           ],
           "event": [
@@ -3241,7 +3343,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"invalid position\"));"
+                  "pm.test(\"JSON error with code invalid_position\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql(\"invalid_position\");",
+                  "    pm.expect(body.error).to.be.a(\"string\").and.not.empty;",
+                  "});"
                 ]
               }
             }

@@ -103,7 +103,7 @@ function run(argv) {
     }
     var item = library.byId(Number(argv[1])), title;
     try { title = item.name(); } catch (e) {}
-    if (!title) return JSON.stringify({error:"Song no longer available"});
+    if (!title) return JSON.stringify({error:"Song no longer available", code:"song_unavailable"});
     m.play(item);
     return JSON.stringify({id:Number(argv[1]), name:title});
   }
@@ -123,8 +123,8 @@ function run(argv) {
     var details;
     try { details = selected.properties(); } catch (e) {}
     if (!details || !isPlaylist(details) || details.id !== Number(argv[1]))
-      return JSON.stringify({error:"Playlist no longer available"});
-    if (!selected.tracks.length) return JSON.stringify({error:"Playlist is empty"});
+      return JSON.stringify({error:"Playlist no longer available", code:"playlist_unavailable"});
+    if (!selected.tracks.length) return JSON.stringify({error:"Playlist is empty", code:"playlist_empty"});
     m.play(selected);
     return JSON.stringify({id:details.id, name:details.name});
   }

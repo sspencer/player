@@ -67,14 +67,15 @@ static int respond(Connection *client, int status, NSString *type, NSData *body)
     return status;
 }
 
-static int fail(Connection *client, int status, NSString *message) {
-    return respond(client, status, @"text/plain", utf8([message stringByAppendingString:@"\n"]));
-}
-
 static NSData *json(NSDictionary *object) {
     NSMutableData *data = [[NSJSONSerialization dataWithJSONObject:object options:0 error:nil] mutableCopy];
     [data appendBytes:"\n" length:1];
     return data;
+}
+
+// Every error is JSON. `code` is stable for clients; `error` is for people.
+static int fail(Connection *client, int status, NSString *code, NSString *message) {
+    return respond(client, status, @"application/json", json(@{@"error":message, @"code":code}));
 }
 
 static BOOL bearer(NSString *value, NSString *token) {
@@ -168,7 +169,8 @@ static BOOL remotePeer(NSString *peer) {
                     ![words[2] hasPrefix:@"HTTP/1."]) return 400;
                 self.method = words[0];
                 NSString *target = words[1];
-                publicPage = [_method isEqual:@"GET"] && publicAssets()[target] != nil;
+                publicPage = [_method isEqual:@"GET"] &&
+                    (publicAssets()[target] != nil || [target isEqual:@"/health"]);
                 NSRange split = [target rangeOfString:@"?"];
                 self.path = split.location == NSNotFound ? target : [target substringToIndex:split.location];
                 if (split.location != NSNotFound) self.query = [target substringFromIndex:NSMaxRange(split)];
@@ -216,7 +218,7 @@ static BOOL remotePeer(NSString *peer) {
         _info = @{@"version":PLAYER_VERSION, @"bind":settings.bind, @"port":@(settings.port),
                   @"pid":@(getpid()), @"hostname":NSProcessInfo.processInfo.hostName,
                   @"started_at":timestamp(NSDate.date),
-                  @"endpoints":@[@"/info", @"/now", @"/events", @"/artwork", @"/album",
+                  @"endpoints":@[@"/health", @"/info", @"/now", @"/events", @"/artwork", @"/album",
                       @"/search", @"/thumbnail", @"/track/play",
                       @"/playlists", @"/playlist/play", @"/play", @"/pause",
                       @"/resume", @"/toggle", @"/next", @"/previous", @"/seek", @"/shuffle",
@@ -257,7 +259,7 @@ static BOOL remotePeer(NSString *peer) {
 
 - (int)subscribe:(Connection *)client peer:(NSString *)peer {
     @synchronized (_streams) {
-        if (_streams.count >= 16) return fail(client, 503, @"stream unavailable");
+        if (_streams.count >= 16) return fail(client, 503, @"stream_unavailable", @"stream unavailable");
         NSData *head = utf8([NSString stringWithFormat:@"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
             "Cache-Control: no-cache, no-store\r\nX-Accel-Buffering: no\r\n"
             "X-Player-Version: %@\r\nX-Player-Remote: %@\r\nConnection: close\r\n\r\n: connected\n\n",
@@ -272,7 +274,7 @@ static BOOL remotePeer(NSString *peer) {
 - (void)publish {
     @synchronized (_streams) { if (!_streams.count) return; }
     NSMutableDictionary *snapshot = [[_music query:@"events" value:0] mutableCopy];
-    if (!snapshot) snapshot = [@{@"error":@"Music unavailable"} mutableCopy];
+    if (!snapshot) snapshot = [@{@"error":@"Music unavailable", @"code":@"music_unavailable"} mutableCopy];
     snapshot[@"uiVersion"] = uiVersion;
     NSMutableData *frame = [utf8(@"data: ") mutableCopy];
     [frame appendData:json(snapshot)];
@@ -288,64 +290,79 @@ static BOOL remotePeer(NSString *peer) {
 - (int)route:(Request *)request client:(Connection *)client peer:(NSString *)peer {
     NSString *path = request.path;
     BOOL get = [request.method isEqual:@"GET"];
-    if (!get && ![request.method isEqual:@"POST"]) return fail(client, 405, @"method not allowed");
+    if (!get && ![request.method isEqual:@"POST"]) return fail(client, 405, @"method_not_allowed", @"method not allowed");
     NSArray *asset = get ? publicAssets()[path] : nil;
     if (asset) return respond(client, 200, asset[0], asset[1]);
-    if (![_info[@"endpoints"] containsObject:path]) return fail(client, 404, @"not found");
+    if (![_info[@"endpoints"] containsObject:path]) return fail(client, 404, @"not_found", @"not found");
+    if ([path isEqual:@"/health"]) {
+        // Answer without Music so monitors and launchers can check the server cheaply.
+        return respond(client, 200, @"application/json", json(@{@"status":@"ok",
+            @"version":PLAYER_VERSION, @"build":uiVersion, @"started_at":_info[@"started_at"],
+            @"uptime_seconds":@((NSInteger)(NSProcessInfo.processInfo.systemUptime-_started))}));
+    }
     if ([path isEqual:@"/events"]) return [self subscribe:client peer:peer];
     if ([path isEqual:@"/artwork"]) {
         NSString *type = nil;
         NSData *image = [_music artwork:request.query contentType:&type];
-        return image ? respond(client, 200, type, image) : fail(client, 404, @"no artwork");
+        return image ? respond(client, 200, type, image) : fail(client, 404, @"no_artwork", @"no artwork");
     }
     if ([path isEqual:@"/search"]) {
         NSString *query = request.query, *text = nil;
         NSInteger album = 0;
         if ([query hasPrefix:@"album="]) {
             album = number([query substringFromIndex:6], 10);
-            if (album <= 0 || album > INT32_MAX) return fail(client, 400, @"invalid album track id");
+            if (album <= 0 || album > INT32_MAX) return fail(client, 400, @"invalid_album", @"invalid album track id");
         } else {
-            if (![query hasPrefix:@"q="] || [query containsString:@"&"]) return fail(client, 400, @"invalid query");
+            if (![query hasPrefix:@"q="] || [query containsString:@"&"]) return fail(client, 400, @"invalid_query", @"invalid query");
             text = [[[query substringFromIndex:2] stringByReplacingOccurrencesOfString:@"+" withString:@" "]
                     stringByRemovingPercentEncoding];
             text = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            if (!text.length || text.length > 200) return fail(client, 400, @"invalid search text");
+            if (!text.length || text.length > 200) return fail(client, 400, @"invalid_search", @"invalid search text");
         }
         NSArray *tracks = [_music search:text album:album];
-        if (!tracks) return fail(client, 500, @"library unavailable");
+        if (!tracks) return fail(client, 500, @"library_unavailable", @"library unavailable");
         return respond(client, 200, @"application/json", json(@{@"tracks":tracks}));
     }
     NSInteger value = 0;
     if ([@[@"/playlist/play", @"/track/play", @"/thumbnail"] containsObject:path]) {
-        if (![request.query hasPrefix:@"id="]) return fail(client, 400, @"missing id");
+        if (![request.query hasPrefix:@"id="]) return fail(client, 400, @"missing_id", @"missing id");
         value = number([request.query substringFromIndex:3], 10);
-        if (value <= 0 || value > INT32_MAX) return fail(client, 400, @"invalid id");
+        if (value <= 0 || value > INT32_MAX) return fail(client, 400, @"invalid_id", @"invalid id");
         if ([path isEqual:@"/thumbnail"]) {
             NSData *image = [_music thumbnail:value];
-            return image ? respond(client, 200, @"image/jpeg", image) : fail(client, 404, @"no artwork");
+            return image ? respond(client, 200, @"image/jpeg", image) : fail(client, 404, @"no_artwork", @"no artwork");
         }
     } else if ([path hasPrefix:@"/volume/"]) {
         value = volumeAmount(request.query, [path isEqual:@"/volume/set"]);
-        if (value < 0) return fail(client, 400, @"invalid volume amount");
+        if (value < 0) return fail(client, 400, @"invalid_amount", @"invalid volume amount");
     } else if ([path isEqual:@"/seek"]) {
-        if (![request.query hasPrefix:@"position="]) return fail(client, 400, @"invalid position");
+        if (![request.query hasPrefix:@"position="]) return fail(client, 400, @"invalid_position", @"invalid position");
         value = number([request.query substringFromIndex:9], 8);
-        if (value < 0) return fail(client, 400, @"invalid position");
+        if (value < 0) return fail(client, 400, @"invalid_position", @"invalid position");
     }
     NSString *action = [path substringFromIndex:1];
     NSDictionary *body = [_music query:action value:value];
     int status = body ? 200 : 500;
-    if ([action hasSuffix:@"/play"] && body[@"error"]) status = 400;
+    if ([action hasSuffix:@"/play"] && body[@"error"]) {
+        status = 400;
+        if (!body[@"code"]) {
+            NSMutableDictionary *coded = body.mutableCopy;
+            coded[@"code"] = @"play_failed";
+            body = coded;
+        }
+    }
     if ([action isEqual:@"info"]) {
         NSMutableDictionary *info = _info.mutableCopy;
         info[@"uptime_seconds"] = @((NSInteger)(NSProcessInfo.processInfo.systemUptime-_started));
         NSMutableDictionary *result = body.mutableCopy ?: [@{@"track":NSNull.null,
-            @"music":@{@"running":@NO, @"error":@"failed to query Music app"}} mutableCopy];
+            @"music":@{@"running":@NO, @"error":@"failed to query Music app"},
+            @"error":@"failed to query Music app", @"code":@"music_failed"} mutableCopy];
         result[@"server"] = info;
         body = result;
     } else {
         if (!body) body = [action hasPrefix:@"volume"] || [action isEqual:@"mute"]
-            ? @{@"error":@"volume command failed"} : @{@"error":@"Music command failed", @"track":NSNull.null};
+            ? @{@"error":@"volume command failed", @"code":@"volume_failed"}
+            : @{@"error":@"Music command failed", @"code":@"music_failed", @"track":NSNull.null};
         if (![@[@"playlists", @"album", @"now", @"volume"] containsObject:action]) [self refresh];
     }
     return respond(client, status, @"application/json", json(body));
@@ -364,8 +381,8 @@ static BOOL remotePeer(NSString *peer) {
     if (!status) return;
     if (status == 200) status = [self route:request client:client peer:peer];
     else {
-        NSString *message = status == 401 ? @"unauthorized" : status == 403 ? @"forbidden" : @"bad request";
-        fail(client, status, message);
+        NSString *code = status == 401 ? @"unauthorized" : status == 403 ? @"forbidden" : @"bad_request";
+        fail(client, status, code, [code stringByReplacingOccurrencesOfString:@"_" withString:@" "]);
         request = nil;
     }
     if (peer) fprintf(stderr, "%s %s %s %s %d\n", timestamp(NSDate.date).UTF8String,
