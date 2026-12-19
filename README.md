@@ -97,7 +97,11 @@ text field or slider doesn't have focus.
 
 ### Media keys and lock screen
 
-The player uses the browser's Media Session API, so keyboard media keys,
+On the Mac running Music, the browser leaves media keys and Now Playing
+to Music. This keeps the browser from taking over the artwork source,
+even when you open the Mac's LAN address locally.
+
+On remote devices the player uses the browser's Media Session API, so media keys,
 headphone buttons, and lock-screen or Control Center controls can play,
 pause, skip, and seek Music on the Mac. They also show the current song
 and cover. Browsers send these controls only to a page that is playing
@@ -191,7 +195,9 @@ When one color dominates, the player uses lighter and darker shades of it.
 The title, artist, and controls pick up the album colors in all five modes.
 When the song changes, it keeps the previous cover briefly while checking for
 a new one, then falls back to a locally drawn sunset and matching colors if no
-cover arrives. It retries a few times if the cover is missing or unreadable.
+cover arrives. For missing or unreadable artwork, the player retries after one
+second and doubles the interval up to one minute. Switching tracks cancels
+the old request and starts a fresh lookup.
 
 For Apple Music streams, the server waits for macOS Now Playing to match
 the song title and artist. If Now Playing supplies an Apple image URL, the

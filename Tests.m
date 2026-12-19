@@ -85,7 +85,7 @@ static void testSettings(void) {
     assert(!parse(@[@"--bind=300.0.0.1"], @{}));
 }
 
-static int connectTo(Server *server, NSString *request) {
+static int connectPeer(Server *server, NSString *request, NSString *peer) {
     int sockets[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
     // The synchronous test server writes the entire page before we read it.
@@ -95,9 +95,13 @@ static int connectTo(Server *server, NSString *request) {
     NSData *data = bytes(request);
     assert(write(sockets[0], data.bytes, data.length) == (ssize_t)data.length);
     shutdown(sockets[0], SHUT_WR);
-    [server handle:sockets[1] peer:nil];
+    [server handle:sockets[1] peer:peer];
     close(sockets[1]);
     return sockets[0];
+}
+
+static int connectTo(Server *server, NSString *request) {
+    return connectPeer(server, request, nil);
 }
 
 static NSString *receive(int fd) {
@@ -226,10 +230,13 @@ static void testEvents(void) {
     Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
     NSString *html = get(s, @"/");
     NSString *page = [NSString stringWithContentsOfFile:@"index.html" encoding:NSUTF8StringEncoding error:nil];
+    NSArray *peers = @[@"127.0.0.1", @"::1", @"::ffff:127.0.0.1", @"-", @"192.0.2.10", @"2001:db8::2"];
     int streams[16];
     for (int i=0; i<16; i++) {
-        streams[i] = connectTo(s, @"GET /events HTTP/1.1\r\n\r\n");
+        streams[i] = connectPeer(s, @"GET /events HTTP/1.1\r\n\r\n", i < 6 ? peers[i] : nil);
         NSString *headers = receive(streams[i]);
+        NSString *remote = i == 4 || i == 5 ? @"yes" : @"no";
+        assert([headers containsString:[@"X-Player-Remote: " stringByAppendingString:remote]]);
         assert([headers containsString:@"text/event-stream"]);
         assert([headers containsString:@"X-Player-Version: " PLAYER_BUILD_ID]);
     }

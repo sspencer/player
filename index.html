@@ -1278,6 +1278,7 @@ function clearCover() {
   resetTheme();
   if(coverUrl) URL.revokeObjectURL(coverUrl);
   coverUrl='';
+  syncMedia();
 }
 function stopCover() {
   clearTimeout(retryArt);
@@ -1302,16 +1303,16 @@ async function loadCover(id,signal,attempt=0) {
     const prev=coverUrl;
     theme(image);
     coverUrl=url;
-    syncMedia();
     coverImage=response.headers.get('content-type').startsWith('image/jpeg')?null:image;
     stillUrl=null;
     displayCover();
     if(prev) URL.revokeObjectURL(prev);
+    syncMedia();
   } catch {
     // Stay on the current or illustrated sleeve while Music catches up with the song.
-    const delays=[2500,7500,15000,30000];
-    if(!signal.aborted && attempt<delays.length)
-      retryArt=setTimeout(()=>loadCover(id,signal,attempt+1),delays[attempt]);
+    // A stream's artwork can arrive much later than its metadata.
+    if(!signal.aborted)
+      retryArt=setTimeout(()=>loadCover(id,signal,attempt+1),Math.min(60000,1000*2**attempt));
   }
   finally { if(url && url!==coverUrl) URL.revokeObjectURL(url); }
 }
@@ -1520,7 +1521,7 @@ function render(data) {
   }
 }
 function connection(live) {
-  // A previous connection may have exhausted its retries for this track.
+  // Retry missing artwork immediately after a reconnect.
   if(live && !connected && !coverUrl) stopCover();
   connected=live;
   document.body.classList.toggle('live',live);
@@ -1554,6 +1555,7 @@ async function connect() {
       if(response.status===401) { askForToken();return; }
       if(!response.ok || !response.headers.get('content-type')?.includes('text/event-stream')) throw Error();
       checkVersion(response.headers.get('X-Player-Version'));
+      setRemoteMedia(response.headers.get('X-Player-Remote')==='yes');
       login.close();
       const reader=response.body.getReader();
       const decoder=new TextDecoder();
@@ -1709,9 +1711,9 @@ document.addEventListener('keydown',e=>{
   if(!e.repeat || repeatable.has(key)) action();
 });
 // Media Session: lock-screen, Control Center and hardware media keys.
-// Browsers route these only to a page playing audio, so once the user has
-// interacted, loop silence while Music plays.
-const media=navigator.mediaSession;
+// On the Music Mac, even silent audio can displace Music in Now Playing
+// and take away the artwork source. Only remote clients opt into audio.
+let media;
 let mediaKey, silence, unlocked=false;
 function silentWav(seconds=6,rate=8000) {
   const n=seconds*rate, view=new DataView(new ArrayBuffer(44+n));
@@ -1726,38 +1728,54 @@ function silentWav(seconds=6,rate=8000) {
 }
 function syncMedia() {
   if(!media) return;
+  try { updateMedia(); } catch(error) { console.warn("Media Session unavailable",error); }
+}
+function updateMedia() {
   const t=current.track, playing=connected && current.state==='playing';
   media.playbackState=playing?'playing':t?'paused':'none';
   if(unlocked) { if(playing) silence.play().catch(()=>{}); else silence.pause(); }
-  const key=JSON.stringify([t?.name,t?.artist,t?.album,coverUrl]);
+  const artwork=fallbackArt ? null : coverUrl;
+  const key=JSON.stringify([t?.name,t?.artist,t?.album,artwork]);
   if(key!==mediaKey) {
-    mediaKey=key;
     media.metadata=t?new MediaMetadata({title:t.name||'Untitled',artist:t.artist||'',album:t.album||'',
-      artwork:coverUrl?[{src:coverUrl}]:[]}):null;
+      artwork:artwork?[{src:artwork}]:[]}):null;
+    mediaKey=key;
   }
   try {
     if(t?.duration>0) media.setPositionState({duration:t.duration,playbackRate:1,
       position:Math.max(0,Math.min(t.duration,current.position||0))});
   } catch {}
 }
-if(media) {
-  silence=new Audio(URL.createObjectURL(silentWav()));
-  silence.loop=true;
-  const unlock=()=>{
-    if(unlocked) return;
-    unlocked=true;
-    // Autoplay rules need a gesture once; syncMedia pauses it if Music is idle.
-    silence.play().then(syncMedia,()=>{ unlocked=false; });
-  };
-  document.addEventListener('pointerdown',unlock);
-  document.addEventListener('keydown',unlock);
+function unlockMedia() {
+  if(!media || unlocked) return;
+  unlocked=true;
+  silence.play().then(syncMedia,()=>{ unlocked=false; });
+}
+function setRemoteMedia(remote) {
+  if(!navigator.mediaSession || remote===!!media) return;
   const handlers={
     play:()=>command('play'), pause:()=>command('pause'),
     previoustrack:()=>command('previous'), nexttrack:()=>command('next'),
     seekto:d=>command('seek?position='+Math.floor(d.seekTime),trackVersion)
   };
+  media=navigator.mediaSession;
   for(const [action,handler] of Object.entries(handlers)) {
-    try { media.setActionHandler(action,handler); } catch {}
+    try { media.setActionHandler(action,remote?handler:null); } catch {}
+  }
+  if(remote) {
+    silence=new Audio(URL.createObjectURL(silentWav()));
+    silence.loop=true;
+    document.addEventListener('pointerdown',unlockMedia);
+    document.addEventListener('keydown',unlockMedia);
+  } else {
+    document.removeEventListener('pointerdown',unlockMedia);
+    document.removeEventListener('keydown',unlockMedia);
+    silence.pause();
+    URL.revokeObjectURL(silence.src);
+    media.metadata=null;
+    media.playbackState='none';
+    media=mediaKey=silence=null;
+    unlocked=false;
   }
 }
 marble();

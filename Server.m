@@ -1,6 +1,7 @@
 #import "Player.h"
 #import <arpa/inet.h>
 #import <fcntl.h>
+#import <ifaddrs.h>
 #import <unistd.h>
 
 static const unsigned char page[] = {
@@ -99,6 +100,39 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
         if (amount < (absolute ? 0 : 1) || amount > 100) return -1;
     }
     return amount < 0 && !absolute ? 5 : amount;
+}
+
+// Use the connection peer, not the Host header. The Mac can open its own
+// LAN address or .local name just like an iPad can.
+static BOOL remotePeer(NSString *peer) {
+    if (!peer.length) return NO;
+    struct in_addr address;
+    struct in6_addr v6;
+    const char *ip = [peer componentsSeparatedByString:@"%"].firstObject.UTF8String;
+    BOOL ipv6 = inet_pton(AF_INET6, ip, &v6) == 1;
+    if (ipv6) {
+        if (IN6_IS_ADDR_LOOPBACK(&v6)) return NO;
+        if (IN6_IS_ADDR_V4MAPPED(&v6)) {
+            memcpy(&address, &v6.s6_addr[12], sizeof address);
+            ipv6 = NO;
+        }
+    } else {
+        if (inet_pton(AF_INET, ip, &address) != 1) return NO;
+    }
+    if (!ipv6 && (ntohl(address.s_addr) >> 24) == 127) return NO;
+    struct ifaddrs *interfaces;
+    if (getifaddrs(&interfaces)) return NO;
+    BOOL remote = YES;
+    for (struct ifaddrs *i = interfaces; i; i = i->ifa_next) {
+        struct sockaddr *a = i->ifa_addr;
+        if (!a) continue;
+        if (ipv6 && a->sa_family == AF_INET6 &&
+            IN6_ARE_ADDR_EQUAL(&v6, &((struct sockaddr_in6 *)a)->sin6_addr)) remote = NO;
+        if (!ipv6 && a->sa_family == AF_INET &&
+            address.s_addr == ((struct sockaddr_in *)a)->sin_addr.s_addr) remote = NO;
+    }
+    freeifaddrs(interfaces);
+    return remote;
 }
 
 @interface Request : NSObject
@@ -202,12 +236,13 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     }
 }
 
-- (int)subscribe:(Connection *)client {
+- (int)subscribe:(Connection *)client peer:(NSString *)peer {
     @synchronized (_streams) {
         if (_streams.count >= 16) return fail(client, 503, @"stream unavailable");
         NSData *head = utf8([NSString stringWithFormat:@"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
             "Cache-Control: no-cache, no-store\r\nX-Accel-Buffering: no\r\n"
-            "X-Player-Version: %@\r\nConnection: close\r\n\r\n: connected\n\n", uiVersion]);
+            "X-Player-Version: %@\r\nX-Player-Remote: %@\r\nConnection: close\r\n\r\n: connected\n\n",
+            uiVersion, remotePeer(peer) ? @"yes" : @"no"]);
         if (![client stream:head]) return 503;
         [_streams addObject:client];
     }
@@ -231,14 +266,14 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     }
 }
 
-- (int)route:(Request *)request client:(Connection *)client {
+- (int)route:(Request *)request client:(Connection *)client peer:(NSString *)peer {
     NSString *path = request.path;
     BOOL get = [request.method isEqual:@"GET"];
     if (!get && ![request.method isEqual:@"POST"]) return fail(client, 405, @"method not allowed");
     NSArray *asset = get ? publicAssets()[path] : nil;
     if (asset) return respond(client, 200, asset[0], asset[1]);
     if (![_info[@"endpoints"] containsObject:path]) return fail(client, 404, @"not found");
-    if ([path isEqual:@"/events"]) return [self subscribe:client];
+    if ([path isEqual:@"/events"]) return [self subscribe:client peer:peer];
     if ([path isEqual:@"/artwork"]) {
         NSString *type = nil;
         NSData *image = [_music artwork:request.query contentType:&type];
@@ -308,7 +343,7 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     Request *request = [Request new];
     int status = [request readFrom:client token:_settings.token];
     if (!status) return;
-    if (status == 200) status = [self route:request client:client];
+    if (status == 200) status = [self route:request client:client peer:peer];
     else {
         NSString *message = status == 401 ? @"unauthorized" : status == 403 ? @"forbidden" : @"bad request";
         fail(client, status, message);
