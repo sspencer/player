@@ -11,7 +11,7 @@ player: $(INPUTS) Makefile
 	$(OBJC) $(OBJCFLAGS) $(VERSION_FLAG) main.m $(SOURCES) $(FRAMEWORKS) -o $@.tmp && mv $@.tmp $@
 
 watch: player
-	watchexec -r -d 200ms --no-vcs-ignore -w ./player -- ./player
+	watchexec -r -d 200ms --no-vcs-ignore -w ./player -- ./player --tls "$(HOME)/.config/player/player.p12"
 
 test: Tests.m $(INPUTS)
 	$(OBJC) $(OBJCFLAGS) $(VERSION_FLAG) Tests.m $(SOURCES) $(FRAMEWORKS) -o player_test
