@@ -88,7 +88,7 @@ text field or slider doesn't have focus.
 | **↑** / **↓** | Volume up or down 5% |
 | **M** | Mute or unmute |
 | **S** / **R** | Shuffle, repeat |
-| **1**–**4** | Vinyl, Cassette, CD, Artwork |
+| **1**–**5** | Vinyl, Cassette, CD, Artwork, Cinema |
 | **T** | Album track list |
 | **/** | Search library |
 | **P** | Playlists |
@@ -105,11 +105,14 @@ audio, so after your first tap or key press the page loops silent audio
 while Music is playing and pauses it otherwise. On a phone this takes the
 audio focus from other apps while Music plays.
 
-Choose **Vinyl**, **Cassette**, **CD**, or **Artwork** at the top of the page without
+### Display modes
+
+Choose **Vinyl**, **Cassette**, **CD**, **Artwork**, or **Cinema** without
 interrupting playback. Artwork shows a still cover and keeps the timeline
-running. Tap the cover to see the track list instantly. In Vinyl and Cassette
-modes, tap the palette to customize the deck. Each browser remembers your
-display mode and finishes.
+running. Cinema fills the background with the cover and puts the playback
+controls below a large serif title. Tap the cover thumbnail or press **T**
+to see the track list. In Vinyl and Cassette modes, tap the palette to
+customize the deck. Each browser remembers your display mode and finishes.
 
 **Next up** shows the next song and artist below the volume control. When
 Music exposes only the current song, the player can use the following
@@ -183,7 +186,9 @@ the back shows the current song when available.
 
 ### Artwork
 
-The page uses the current album cover to color the background and controls.
+The four original modes use a two-tone background drawn from the cover.
+When one color dominates, the player uses lighter and darker shades of it.
+The title, artist, and controls pick up the album colors in all five modes.
 When the song changes, it keeps the previous cover briefly while checking for
 a new one, then falls back to a locally drawn sunset and matching colors if no
 cover arrives. It retries a few times if the cover is missing or unreadable.

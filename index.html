@@ -12,14 +12,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23181518'/%3E%3Cpath d='M8 18v5m6-12v19m6-24v28m6-22v16m6-11v6' stroke='%23ffb68c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:dark;--accent:#ffc098;--wash:#b45442;--ink:#151019;--quiet:#ffffffad;--edge:clamp(24px,5vw,86px)}
+:root{color-scheme:dark;--accent:#ffc098;--wash:#b45442;--ink:#28182e;--glow:#af4753;--second:#ffc376;--text:#fff2e1;--edge:clamp(24px,5vw,86px)}
 *{box-sizing:border-box}
-body{margin:0;background:#100f13;color:#fffaf7;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;min-height:100svh;isolation:isolate}
+body{--quiet:color-mix(in srgb,var(--text) 82%,transparent);margin:0;background:#100f13;color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;min-height:100svh;isolation:isolate}
 .ambience,.ambience:after,.ambience:before{position:fixed;inset:0;pointer-events:none}
 .ambience{overflow:hidden;z-index:-1;background:var(--ink);transition:background 1s}
-#blur{width:100%;height:100%;object-fit:cover;transform:scale(1.4);filter:blur(90px) saturate(1.6);opacity:.36}
+#blur{width:100%;height:100%;object-fit:cover;transform:scale(1.4);filter:blur(90px) saturate(1.6);opacity:.46}
 .ambience:before,.ambience:after{content:"";z-index:1}
-.ambience:before{background:radial-gradient(ellipse at 23% 27%,color-mix(in srgb,var(--wash) 45%,transparent),transparent 65%),linear-gradient(115deg,#0e091316,#0c0b10aa 79%),linear-gradient(transparent 40%,#09090de0)}
+.ambience:before{background:
+ radial-gradient(ellipse 65% 74% at 8% 100%,color-mix(in srgb,var(--second) 92%,transparent),transparent 85%),
+ radial-gradient(ellipse 75% 90% at 14% 16%,var(--glow),transparent 94%),
+ radial-gradient(ellipse 52% 68% at 97% 0%,color-mix(in srgb,var(--second) 39%,transparent),transparent 85%),
+ linear-gradient(135deg,transparent,var(--ink) 67%,#080710ad)}
 .ambience:after{background:url("data:image/svg+xml,%3Csvg width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.5' d='M0 0h160v160H0z'/%3E%3C/svg%3E");opacity:.15}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .solid{stroke:none;fill:currentColor}
@@ -37,7 +41,7 @@ header{display:flex;position:absolute;inset:0 0 auto;align-items:center;justify-
 .brand svg{width:34px;height:34px;stroke:var(--accent);stroke-width:3.2}
 .tools{gap:22px;color:var(--quiet)}
 .device{font-size:14px;font-weight:500;gap:9px}
-#device{max-width:calc(40vw - 250px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#device{max-width:calc(45vw - 460px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .device svg{width:18px;height:18px}
 .device:after{content:"";width:7px;height:7px;background:var(--accent);border-radius:100%;margin-left:2px}
 body:not(.live) .device:after{background:#ffffff40}
@@ -99,7 +103,7 @@ main{display:grid;grid-template-columns:47% 41%;justify-content:space-between;al
 h1,h2,p{margin:0}
 h1{font-size:clamp(42px,4.4vw,72px);letter-spacing:-.036em;line-height:1.07;font-weight:670;text-wrap:balance;overflow-wrap:anywhere}
 h1.long{font-size:clamp(30px,3.1vw,48px)}
-#artist{font-size:clamp(20px,1.8vw,27px);line-height:1.3;letter-spacing:-.022em;margin-top:13px;overflow-wrap:anywhere}
+#artist{color:var(--accent);font-weight:550;font-size:clamp(20px,1.8vw,27px);line-height:1.3;letter-spacing:-.022em;margin-top:13px;overflow-wrap:anywhere}
 .album{margin-top:9px;gap:8px;color:var(--quiet);font-size:16px}
 .album svg{width:16px;height:16px}
 #album{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -116,11 +120,11 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.22)}
 .mode svg{width:22px;height:22px}
 .mode[aria-pressed=true]{color:var(--accent)}
 .mode[aria-pressed=true]:after{position:absolute;content:"";width:4px;height:4px;bottom:1px;border-radius:50%;background:currentColor}
-#toggle{width:76px;height:76px;background:#fffaf5;color:#171518;box-shadow:0 7px 26px #0003}
+#toggle{width:76px;height:76px;background:var(--accent);color:var(--ink);box-shadow:0 7px 26px #0003}
 #toggle:hover{transform:scale(1.045)}
 #toggle:active{transform:scale(.96)}
 #toggle svg{width:33px;height:33px}
-.level{gap:13px;--fill:#fffdf7;margin-left:-9px}
+.level{gap:13px;--fill:var(--text);margin-left:-9px}
 .level button{width:40px;flex-shrink:0}
 .level svg{width:20px;height:20px}
 .level input{min-width:0}
@@ -158,10 +162,10 @@ dialog button,dialog button:hover{background:var(--accent);color:#1d1515;font-we
 }
 /* Deck selector and finish controls */
 header{z-index:3}
-.decks{display:flex;position:absolute;left:50%;transform:translateX(-50%);gap:3px;padding:4px;background:#160f1670;border:1px solid #fff2;border-radius:30px}
+.decks{display:flex;position:absolute;left:50%;transform:translateX(-50%);gap:3px;padding:4px;background:color-mix(in srgb,var(--ink) 75%,transparent);border:1px solid #fff2;border-radius:30px}
 .decks button{display:flex;gap:8px;padding:0 17px;width:auto;height:36px;border-radius:22px;font-size:14px;font-weight:600;color:var(--quiet)}
 .decks svg,#finish svg{width:20px;height:20px}
-.decks [aria-pressed=true]{background:#fffaf0;color:#211e24}
+.decks [aria-pressed=true]{background:var(--accent);color:var(--ink)}
 #finish{margin-right:-10px}
 #looks{padding:22px;background:#211d22}
 #looks h2{font-size:22px}
@@ -178,30 +182,41 @@ header{z-index:3}
 #keys dt{white-space:nowrap;text-align:right}
 #keys dd{margin:0;color:var(--quiet)}
 kbd{display:inline-block;min-width:26px;padding:3px 7px;border:1px solid #fff3;border-bottom-width:2px;border-radius:7px;background:#ffffff10;font:600 13px/1.2 ui-monospace,monospace;text-align:center}
-@media(max-width:1200px){
+@media(max-width:1280px){
  .device{display:none}.tools{gap:8px}#expand:before{display:none}
  .decks button{font-size:13px;padding:0 11px;gap:5px}
 }
-@media(max-width:970px){
+@media(max-width:1100px){
  #refresh{width:34px;height:34px;padding:0;justify-content:center}
  #refresh span{display:none}
 }
 @media(max-width:680px){
  .identity:has(#refresh:not([hidden])) .brand{display:none}
 }
-@media(max-width:760px){
+@media(max-width:920px){
  .brand{font-size:0;gap:0}.decks{position:static;transform:none;margin:auto}
  #finish{margin:0}.tools{gap:0}.tools button{width:36px}
 }
-@media(max-width:550px){.decks svg{display:none}.decks button{padding:0 8px}}
-@media(max-width:430px){.identity:has(#refresh[hidden]){display:none}.brand{display:none}.decks{margin-left:0}.decks button{padding:0 6px}}
-@media(max-width:375px){
+@media(max-width:680px){.decks svg{display:none}.decks button{padding:0 8px}}
+@media(max-width:520px){
  header{padding-inline:2vw}
- #expand{margin-right:0}
- .decks button{font-size:12px;padding:0 5px}
+ .brand,.identity:has(#refresh[hidden]){display:none}
+ .decks{margin-left:0}
+ .decks button{padding:0 6px}
  .tools button{width:32px}
+ #expand{margin-right:0}
 }
-@media(max-width:345px){header:has(#refresh:not([hidden])) .decks button{padding:0 3px}}
+@media(max-width:465px){
+ .decks button{font-size:12px;padding:0 4px}
+}
+@media(max-width:410px){
+ header:has(#refresh:not([hidden])) .decks button{font-size:0;gap:0;width:35px;padding:0;justify-content:center}
+ header:has(#refresh:not([hidden])) .decks svg{display:block}
+}
+@media(max-width:370px){
+ .decks button{font-size:0;gap:0;width:35px;padding:0;justify-content:center}
+ .decks svg{display:block}
+}
 /* Keep the cover and track list, without deck hardware or motion. */
 :is([data-deck=artwork],[data-deck=cd]) .sleeve{width:100%;justify-self:center;transform:none}
 @media(max-width:880px) and (orientation:portrait), (max-width:680px){
@@ -374,6 +389,65 @@ body:has(#library[open]){overflow:hidden}
  .caption .meter{display:none}
 }
 #library .more{color:var(--accent);padding:12px}
+/* Keep the controls on a dark part of the wash when stacked below the deck. */
+@media(max-width:880px) and (orientation:portrait), (max-width:680px){
+ .ambience:before{background:linear-gradient(transparent 15%,var(--ink) 66%),
+  radial-gradient(ellipse at 92% 18%,var(--second),transparent 60%),
+  radial-gradient(ellipse at 5% 12%,var(--glow),transparent 70%)}
+}
+/* Cinema shares the deck controls. The sleeve becomes the track-list button. */
+[data-deck=cinema] #finish{display:none}
+[data-deck=cinema] #blur{filter:none;opacity:1;transform:none;width:66%;object-position:center}
+[data-deck=cinema] .ambience:before{background:
+ linear-gradient(0deg,var(--ink),transparent 33%,transparent 76%,color-mix(in srgb,var(--ink) 76%,transparent)),
+ linear-gradient(90deg,transparent 22%,var(--ink) 59%)}
+[data-deck=cinema] main{
+ --thumb:clamp(52px,8vh,78px);
+ width:90vw;grid-template-columns:30% 36% 30%;grid-template-rows:1fr auto auto auto;
+ padding:clamp(90px,14vh,140px) 0 max(4vh,env(safe-area-inset-bottom));gap:0;position:relative
+}
+[data-deck=cinema] .panel{display:contents}
+[data-deck=cinema] .song{grid-area:1/2/2/4;margin-left:32%;min-width:0;padding:24px 0}
+[data-deck=cinema] h1{font:normal clamp(56px,min(8.6vw,14vh),160px)/.96 Georgia,serif;letter-spacing:-.058em}
+[data-deck=cinema] h1.long{font-size:clamp(38px,min(5.2vw,9vh),92px)}
+[data-deck=cinema] #artist{font-size:clamp(22px,2.5vw,44px);font-weight:500}
+[data-deck=cinema] .timeline{grid-area:2/1/3/4;margin:0 0 12px}
+[data-deck=cinema] .transport{grid-area:3/2;margin:0}
+[data-deck=cinema] .level{grid-area:3/3;width:min(100%,235px);justify-self:end;margin:0}
+[data-deck=cinema] .upcoming{grid-area:4/1/5/4;min-width:0;margin-top:14px;padding-top:10px}
+[data-deck=cinema] .sleeve{grid-area:3/1;transform:none;width:var(--thumb);max-width:none;margin:0;z-index:1}
+[data-deck=cinema] .album{grid-area:3/1;min-width:0;margin:0 0 0 calc(var(--thumb) + 14px);color:var(--text);font-weight:600}
+[data-deck=cinema] .album svg{display:none}
+[data-deck=cinema] .cover{border-radius:8px}
+[data-deck=cinema] .flipmark{width:22px;bottom:2px;right:2px}
+[data-deck=cinema] .jacket{transform:none;transition:none}
+[data-deck=cinema] .listing{display:none}
+[data-deck=cinema] .flipped .listing{
+ display:flex;transform:none;transition:none;inset:auto auto 0 0;
+ width:min(440px,88vw);height:min(440px,70svh);padding:20px;border-radius:18px
+}
+@media(max-width:880px) and (orientation:portrait), (max-width:680px){
+ [data-deck=cinema] #blur{width:100%;height:54svh}
+ [data-deck=cinema] .ambience:before{background:linear-gradient(var(--ink),transparent 16svh,transparent 22svh,var(--ink) 44svh)}
+ [data-deck=cinema] main{width:min(88vw,560px);grid-template-columns:1fr;grid-template-rows:1fr auto auto auto auto auto;padding-top:28svh;--thumb:46px}
+ [data-deck=cinema] .song{grid-area:1/1;margin:0;align-self:end;padding:16px 0}
+ [data-deck=cinema] h1{font-size:clamp(44px,12vw,74px)}
+ [data-deck=cinema] h1.long{font-size:clamp(33px,8vw,52px)}
+ [data-deck=cinema] .album,[data-deck=cinema] .sleeve{grid-area:2/1}
+ [data-deck=cinema] .timeline{grid-area:3/1;margin:10px 0}
+ [data-deck=cinema] .transport{grid-area:4/1}
+ [data-deck=cinema] .level{grid-area:5/1;width:100%;margin-top:12px}
+ [data-deck=cinema] .upcoming{grid-area:6/1}
+ [data-deck=cinema] .flipped .listing{bottom:-20svh;height:min(440px,54svh)}
+}
+@media(min-width:681px) and (max-height:630px) and (orientation:landscape){
+ [data-deck=cinema] main{padding:70px 0 14px;--thumb:46px}
+ [data-deck=cinema] .song{padding:10px 0}
+ [data-deck=cinema] h1{font-size:min(7vw,11vh)}
+ [data-deck=cinema] h1.long{font-size:min(5vw,8vh)}
+ [data-deck=cinema] #artist{font-size:19px}
+ [data-deck=cinema] .timeline{margin:0 0 4px}
+}
 </style>
 </head>
 <body>
@@ -402,6 +476,7 @@ body:has(#library[open]){overflow:hidden}
   <button value="tape"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4" width="21" height="16" rx="2"/><circle cx="7" cy="11" r="2.4"/><circle cx="17" cy="11" r="2.4"/><path d="M7 13.4h10M5 20l2-3.5h10l2 3.5"/></svg>Cassette</button>
   <button value="cd"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.5"/><path d="m6 7 2 2m8 6 2 2M9 5l1 2m4 10 1 2"/></svg>CD</button>
   <button value="artwork"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 18 5-5 3 3 5-6 5 6"/></svg>Artwork</button>
+  <button value="cinema"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 8h20M2 16h20M8 4v4m8-4v4M8 16v4m8-4v4"/></svg>Cinema</button>
  </div>
  <div class="tools">
   <div class="device"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M8 21h8m-4-4v4"/></svg><span id="device">Connecting</span></div>
@@ -506,15 +581,17 @@ body:has(#library[open]){overflow:hidden}
   </div>
  </div>
  <section class="panel" aria-label="Music controls">
-  <div class="caption"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="state">Connecting</span>
-   <button id="find" aria-label="Search library" aria-haspopup="dialog" aria-controls="library"><svg viewBox="0 0 24 24"><use href="#glass"/></svg><span>Search</span></button>
-   <button id="browse" aria-haspopup="dialog" aria-controls="playlists"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h8"/><path class="solid" d="m16 10 7 5-7 5z"/></svg>Playlists</button>
+  <div class="song">
+   <div class="caption"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="state">Connecting</span>
+    <button id="find" aria-label="Search library" aria-haspopup="dialog" aria-controls="library"><svg viewBox="0 0 24 24"><use href="#glass"/></svg><span>Search</span></button>
+    <button id="browse" aria-haspopup="dialog" aria-controls="playlists"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h8"/><path class="solid" d="m16 10 7 5-7 5z"/></svg>Playlists</button>
+   </div>
+   <div aria-live="polite" aria-atomic="true">
+    <h1 id="title">Player</h1>
+    <p id="artist"></p>
+   </div>
   </div>
-  <div aria-live="polite" aria-atomic="true">
-   <h1 id="title">Player</h1>
-   <p id="artist"></p>
-   <div class="album" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12a6 6 0 0 1 6-6m6 6a6 6 0 0 1-6 6"/></svg><span id="album"></span></div>
-  </div>
+  <div class="album" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12a6 6 0 0 1 6-6m6 6a6 6 0 0 1-6 6"/></svg><span id="album"></span></div>
   <div class="timeline">
    <input type="range" min="0" max="1" value="0" id="seek" aria-label="Track position" disabled>
    <div class="times"><span id="elapsed">0:00</span><span id="duration">–:––</span></div>
@@ -575,7 +652,7 @@ body:has(#library[open]){overflow:hidden}
    <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Volume up or down 5%</dd>
    <dt><kbd>M</kbd></dt><dd>Mute or unmute</dd>
    <dt><kbd>S</kbd> <kbd>R</kbd></dt><dd>Shuffle, repeat</dd>
-   <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Vinyl, Cassette, CD, Artwork</dd>
+   <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Vinyl, Cassette, CD, Artwork, Cinema</dd>
    <dt><kbd>T</kbd></dt><dd>Album track list</dd>
    <dt><kbd>/</kbd></dt><dd>Search library</dd>
    <dt><kbd>P</kbd></dt><dd>Playlists</dd>
@@ -622,16 +699,17 @@ function save(key,value) {
   try { localStorage.setItem('player.'+key,value); } catch {}
 }
 for(const [key,options] of Object.entries(finishes)) preference(key,options.map(o=>o[0]));
-preference('deck',['vinyl','tape','cd','artwork']);
+const decks=[...document.querySelectorAll('.decks button')];
+preference('deck',decks.map(button=>button.value));
 function chooseDeck(deck) {
   save('deck',deck);
   if(coverUrl) displayCover();
-  for(const button of document.querySelectorAll('.decks button'))
+  for(const button of decks)
     button.setAttribute('aria-pressed',String(button.value===deck));
   label($('finish'),deck==='tape'?'Cassette finish':'Turntable and vinyl finishes');
   if(deck==='tape' || deck==='cd') tick();
 }
-for(const button of document.querySelectorAll('.decks button')) button.onclick=()=>chooseDeck(button.value);
+for(const button of decks) button.onclick=()=>chooseDeck(button.value);
 $('finish').onclick=()=>{
   const tape=document.body.dataset.deck==='tape';
   put('looksTitle',tape?'Cassette':'Turntable');
@@ -1098,6 +1176,9 @@ landscape($('fallback'));
 const defaultBackground = $('fallback').toDataURL('image/jpeg',.6);
 $('miniCover').src=$('blur').src=defaultBackground;
 
+function resetTheme() {
+  for (const prop of ['--accent','--wash','--ink','--glow','--second','--text','--stripe','--stripe2','--stripe3']) document.body.style.removeProperty(prop);
+}
 function theme(image) {
   const swatch=document.createElement('canvas');
   swatch.width=swatch.height=32;
@@ -1116,13 +1197,36 @@ function theme(image) {
   }
   const ranked=[...buckets.values()].sort((a,b)=>b.score-a.score);
   const dominant=ranked[0];
-  if(!dominant) return;
+  if(!dominant) return resetTheme();
   const rgb=['r','g','b'].map(k=>dominant[k]/dominant.n);
-  const mix=(scale,lift)=>'rgb('+rgb.map(v=>Math.round(v*scale+lift)).join(',')+')';
   const style=document.body.style;
-  style.setProperty('--accent',mix(.48,133));
-  style.setProperty('--wash',mix(.84,14));
-  style.setProperty('--ink',mix(.12,10));
+  style.setProperty('--wash','rgb('+rgb.map(v=>Math.round(v*.84+14)).join(',')+')');
+
+  // Use a darker, contrasting hue behind the text and the brighter one
+  // for the second pool of light. Ignore isolated pixels and near-grays.
+  const span=c=>Math.max(...c)-Math.min(...c);
+  const hue=c=>c.map(v=>(v-Math.min(...c))/Math.max(1,span(c)));
+  const tint=(c,low,high)=>'rgb('+hue(c).map(v=>Math.round(low+v*(high-low))).join(',')+')';
+  let base=rgb, highlight=rgb;
+  if(span(rgb)>=30) {
+    const primary=hue(rgb);
+    for(const bin of ranked.slice(1)) {
+      if(bin.n<12) continue;
+      const c=[bin.r/bin.n,bin.g/bin.n,bin.b/bin.n];
+      if(span(c)<30 || Math.hypot(...hue(c).map((v,i)=>v-primary[i]))<1) continue;
+      if(Math.max(...c)<Math.max(...rgb)) base=c;
+      else highlight=c;
+      break;
+    }
+  }
+  // Keep neutral sleeves neutral, and let single-color art vary in lightness.
+  const strength=Math.min(1,span(base)/55);
+  const saturation=Math.min(1,span(highlight)/70);
+  style.setProperty('--ink',tint(base,12,12+40*strength));
+  style.setProperty('--glow',tint(base,100-78*strength,100+38*strength));
+  style.setProperty('--second',tint(highlight,186-119*saturation,186+54*saturation));
+  style.setProperty('--accent',tint(highlight,220-60*saturation,255));
+  style.setProperty('--text',tint(highlight,245-22*saturation,255));
 
   // Pick distinct cover colors for the label, lightest stripe on top.
   // For sparse palettes, fill the missing bands with shades of the main hue.
@@ -1171,7 +1275,7 @@ function clearCover() {
   art.removeAttribute('src');
   $('blur').removeAttribute('src');
   $('miniCover').src=$('blur').src=defaultBackground;
-  for (const prop of ['--accent','--wash','--ink','--stripe','--stripe2','--stripe3']) document.body.style.removeProperty(prop);
+  resetTheme();
   if(coverUrl) URL.revokeObjectURL(coverUrl);
   coverUrl='';
 }
@@ -1582,7 +1686,7 @@ const shortcuts={
   ShiftArrowLeft:()=>nudge(seek,-10), ShiftArrowRight:()=>nudge(seek,10),
   ArrowUp:()=>nudge(volume,5), ArrowDown:()=>nudge(volume,-5),
   m:()=>command('mute'), s:()=>command('shuffle'), r:()=>command('repeat'),
-  1:()=>chooseDeck('vinyl'), 2:()=>chooseDeck('tape'), 3:()=>chooseDeck('cd'), 4:()=>chooseDeck('artwork'),
+  ...Object.fromEntries(decks.map((button,i)=>[i+1,()=>chooseDeck(button.value)])),
   t:()=>flip(true), '/':()=>$('find').click(), p:()=>$('browse').click(),
   f:()=>$('expand').hidden || $('expand').click(), '?':help, h:help
 };
