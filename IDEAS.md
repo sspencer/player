@@ -4,43 +4,43 @@ Numbers stay fixed so ideas can be referenced by number.
 
 ## Performance
 
-1. [ ] Push live updates from Music's `com.apple.Music.playerInfo` distributed
-   notification instead of polling `/events` every two seconds. Poll or
-   interpolate only the playback position.
-2. [ ] Run scripts in-process with `OSAScript` or Scripting Bridge, or keep one
-   `osascript` worker alive, instead of launching a process per request.
-3. [ ] Let browsers cache artwork and thumbnails with an `ETag` and a private
-   cache policy instead of `Cache-Control: no-store`.
+- [ ] **1.** Push live updates from Music's `com.apple.Music.playerInfo` distributed
+  notification instead of polling `/events` every two seconds. Poll or
+  interpolate only the playback position.
+- [ ] **2.** Run scripts in-process with `OSAScript` or Scripting Bridge, or keep one
+  `osascript` worker alive, instead of launching a process per request.
+- [ ] **3.** Let browsers cache artwork and thumbnails with an `ETag` and a private
+  cache policy instead of `Cache-Control: no-store`.
 
 ## Security and API
 
-4. [ ] Validate the `Host` header against the Mac's own names and addresses to
-   block DNS rebinding when authentication is off.
-5. [ ] Require `POST` for commands that change playback or volume so link
-   previews, prefetching, and crawlers cannot trigger them.
-6. [ ] Return every error as JSON with a stable `code` field instead of mixing
-   plain text and JSON.
-7. [ ] Add a lightweight `/health` endpoint that reports version and uptime
-   without querying Music.
-8. [ ] Listen on IPv6 or dual-stack in addition to IPv4.
+- [ ] **4.** Validate the `Host` header against the Mac's own names and addresses to
+  block DNS rebinding when authentication is off.
+- [ ] **5.** Require `POST` for commands that change playback or volume so link
+  previews, prefetching, and crawlers cannot trigger them.
+- [ ] **6.** Return every error as JSON with a stable `code` field instead of mixing
+  plain text and JSON.
+- [ ] **7.** Add a lightweight `/health` endpoint that reports version and uptime
+  without querying Music.
+- [ ] **8.** Listen on IPv6 or dual-stack in addition to IPv4.
 
 ## Web player
 
-9. [ ] Pair a device by scanning a QR code printed at startup, with the URL and
-   token in the fragment. Optionally remember the token per device.
-10. [ ] Show lyrics on the back of the sleeve for local tracks.
-11. [ ] Choose a Music EQ preset or turn the equalizer off from the remote.
-12. [ ] Play an album in order starting from a selected track.
+- [ ] **9.** Pair a device by scanning a QR code printed at startup, with the URL and
+  token in the fragment. Optionally remember the token per device.
+- [ ] **10.** Show lyrics on the back of the sleeve for local tracks.
+- [ ] **11.** Choose a Music EQ preset or turn the equalizer off from the remote.
+- [ ] **12.** Play an album in order starting from a selected track.
 
 ## Clients and integrations
 
-13. [ ] Add library search and playlists to the terminal remote.
-14. [ ] Build a Raycast extension with now playing in the menu bar and commands
-    for playback and search.
+- [ ] **13.** Add library search and playlists to the terminal remote.
+- [ ] **14.** Build a Raycast extension with now playing in the menu bar and commands
+  for playback and search.
 
 ## Project health
 
-15. [ ] Run `make test` and `go test ./...` in GitHub Actions on a macOS runner.
+- [ ] **15.** Run `make test` and `go test ./...` in GitHub Actions on a macOS runner.
 
 ## Archived
 
