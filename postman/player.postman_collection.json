@@ -1,0 +1,3309 @@
+{
+  "info": {
+    "_postman_id": "684c8020-69f9-549b-ade1-439f1c4819f9",
+    "name": "player",
+    "description": "HTTP API for [`player`](https://github.com/sspencer/player), a web remote for the macOS Music app.\nEvery request in this collection maps to a route in `Server.m`.\n\n## Getting started\n\n1. Build and start the server on the Mac running Music: `make && ./player`.\n2. Set the collection variables (**player → Variables**):\n   - `baseUrl`: `http://127.0.0.1:8888` on the Mac itself, or `http://mac-mini.local:8888` from another device.\n     Use `https://…` when the server runs with `--tls`.\n   - `token`: the bearer token if the server has one (`PLAYER_TOKEN`, `--token`, or `token =` in\n     `~/.config/player/config.ini`). Leave empty when authentication is off.\n     Put the real token in **Current value** only so it is not synced or exported.\n3. Run **Status → Now playing** to confirm the connection.\n\nThe first command that controls Music may trigger a macOS automation permission prompt on the Mac.\n\n## Folders\n\n| Folder | Purpose | Changes playback? |\n| --- | --- | --- |\n| Web app (public) | Page, manifest, service worker, icons. No auth. | No |\n| Status | `/info`, `/now`, `/album`, `/events` | No |\n| Artwork | Current cover and library thumbnails | No |\n| Library | Search and play library songs | `/track/play` only |\n| Playlists | List and start playlists | `/playlist/play` only |\n| Playback | Play, pause, skip, seek, shuffle, repeat | **Yes** |\n| Volume | Mac system output volume and mute | **Yes** (except Get volume) |\n| Error cases | 400 / 401 / 403 / 404 / 405 responses | No |\n\n## Conventions\n\n- **Methods:** every API path accepts both `GET` and `POST`; anything else is `405`. This collection uses\n  `GET` for reads and `POST` for commands, but the server does not enforce the distinction.\n  Request bodies are ignored; all parameters go in the query string.\n- **Authentication:** the collection sends `Authorization: Bearer {{token}}` on every request except the\n  public web assets. Missing, wrong, or duplicate credentials return `401 unauthorized`.\n  Plain HTTP exposes the token on the network, so prefer `--tls` or an SSH tunnel off the Mac.\n- **Responses:** JSON success bodies end with a newline. Errors are one-line `text/plain` messages unless an\n  endpoint documents a JSON `error`. All responses send `Cache-Control: no-store` and `Connection: close`.\n- **Unavailable values** are `null` (for example `position` and `track` when Music is stopped).\n- **IDs:** there are two kinds of track ID.\n  - Numeric **library ID** (`id` in `/search` results) for `/thumbnail`, `/track/play`, and `/search?album=`.\n  - Hex **persistentID** (`id` in `/events`, `track.persistentID` in `/info`) for `/artwork?id=`.\n\n## Request chaining\n\nTest scripts store IDs in collection variables so later requests work without copy-pasting:\n\n| Request | Sets |\n| --- | --- |\n| Status → Server info | `currentTrackPersistentId` |\n| Library → Search library | `trackId` (first result) |\n| Playlists → List playlists | `playlistId` (first playlist) |\n\n## HTTPS\n\nWith `./player --tls ~/.config/player/player.p12` the whole API, including `/events`, is HTTPS only.\nIf the certificate comes from mkcert, add mkcert's `rootCA.pem` under **Settings → Certificates → CA\ncertificates** in Postman, or turn off SSL certificate verification for local testing.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Shared check for every request: a 401 almost always means {{token}} is missing or wrong.",
+          "if (pm.response.code === 401 && !pm.info.requestName.includes(\"(401)\")) {",
+          "    console.warn(\"401 unauthorized: set the collection variable `token` to the server token.\");",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "id": "237379e8-5e6a-5c68-8ae2-5b88334520cb",
+      "name": "Web app (public)",
+      "description": "Static assets embedded in the `player` executable. These are the **only** routes that skip\nbearer authentication, so the browser can load the app shell and then prompt for a token.\n\nOnly `GET` serves them. A `POST` to one of these paths falls through to API routing and returns `404 not found`.",
+      "item": [
+        {
+          "id": "8ad9a21c-33b4-5ee4-a133-498569bb584e",
+          "name": "Web player page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                ""
+              ]
+            },
+            "description": "Returns the single-page web remote (`text/html`). The server replaces `__UI_VERSION__` in the page\nwith the build fingerprint, which the page compares against `X-Player-Version` on `/events`.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"HTML page\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/html\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a4dd3968-6021-5da2-badd-ad1df6707ef9",
+          "name": "Web app manifest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/manifest.webmanifest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "manifest.webmanifest"
+              ]
+            },
+            "description": "PWA manifest (`application/manifest+json`) used by **Install** / **Add to Home Screen**.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "e5eea2be-9888-5025-a591-62f36251583f",
+          "name": "Service worker",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sw.js",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sw.js"
+              ]
+            },
+            "description": "Service worker (`text/javascript`) that caches the page, manifest, and icons for offline launch.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "7e294931-5b3d-5686-9fe4-9732b55b0b40",
+          "name": "App icon 192 px",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/icon-192.png",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "icon-192.png"
+              ]
+            },
+            "description": "192×192 PNG app icon.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"PNG\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.eql(\"image/png\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "66e485ff-a3d0-559d-a356-5b8822a80d5e",
+          "name": "App icon 512 px",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/icon-512.png",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "icon-512.png"
+              ]
+            },
+            "description": "512×512 PNG app icon.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"PNG\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.eql(\"image/png\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8ebd3612-b91c-528e-a4ab-86a688e21b0c",
+      "name": "Status",
+      "description": "Read-only endpoints. None of them change playback, and `/now` and `/info` never launch Music:\nwhen Music is closed they report `stopped` / `music.running: false` instead.",
+      "item": [
+        {
+          "id": "f5f29f71-75c4-5393-a78e-a6ec92b727db",
+          "name": "Server info",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/info",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "info"
+              ]
+            },
+            "description": "Server details, Music app properties, and the full current track.\n\n**Response fields**\n\n| Field | Description |\n| --- | --- |\n| `server` | `version`, `bind`, `port`, `pid`, `hostname`, `started_at` (ISO 8601), `uptime_seconds`, `endpoints` |\n| `music` | `running` plus every property Music exposes (`playerState`, `soundVolume`, `shuffleEnabled`, …). `error` appears if Music could not be queried. |\n| `track` | All metadata Music provides for the current track, or `null` |\n\n**Test side effect:** saves `track.persistentID` to the `currentTrackPersistentId` collection\nvariable for **Artwork → Current cover (checked against a track)**."
+          },
+          "response": [
+            {
+              "id": "f4a05241-0486-5f8c-baeb-0ed0f9aae1f4",
+              "name": "Music running",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/info",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "info"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"server\": {\n    \"version\": \"1.0.0\",\n    \"bind\": \"0.0.0.0\",\n    \"port\": 8888,\n    \"pid\": 4242,\n    \"hostname\": \"mac-mini.local\",\n    \"started_at\": \"2026-12-18T20:00:00Z\",\n    \"uptime_seconds\": 3600,\n    \"endpoints\": [\n      \"/info\",\n      \"/now\",\n      \"/events\",\n      \"/artwork\",\n      \"/album\",\n      \"/search\",\n      \"/thumbnail\",\n      \"/track/play\",\n      \"/playlists\",\n      \"/playlist/play\",\n      \"/play\",\n      \"/pause\",\n      \"/resume\",\n      \"/toggle\",\n      \"/next\",\n      \"/previous\",\n      \"/seek\",\n      \"/shuffle\",\n      \"/repeat\",\n      \"/volume\",\n      \"/volume/up\",\n      \"/volume/down\",\n      \"/volume/set\",\n      \"/mute\"\n    ]\n  },\n  \"music\": {\n    \"running\": true,\n    \"playerState\": \"playing\",\n    \"shuffleEnabled\": false,\n    \"songRepeat\": \"off\",\n    \"soundVolume\": 100\n  },\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"trackNumber\": 3,\n    \"duration\": 324.5,\n    \"persistentID\": \"A1B2C3D4E5F60718\",\n    \"id\": 42\n  }\n}"
+            },
+            {
+              "id": "3db750a8-b32e-5de2-81d7-10e142b34386",
+              "name": "Music closed",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/info",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "info"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"music\": {\n    \"running\": false\n  },\n  \"track\": null,\n  \"server\": {\n    \"version\": \"1.0.0\",\n    \"bind\": \"0.0.0.0\",\n    \"port\": 8888,\n    \"pid\": 4242,\n    \"hostname\": \"mac-mini.local\",\n    \"started_at\": \"2026-12-18T20:00:00Z\",\n    \"uptime_seconds\": 12,\n    \"endpoints\": [\n      \"/info\",\n      \"\\u2026\"\n    ]\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Has server, music and track\", () => pm.expect(body).to.include.keys(\"server\", \"music\", \"track\"));",
+                  "pm.test(\"Server lists its endpoints\", () => pm.expect(body.server.endpoints).to.be.an(\"array\").that.includes(\"/info\"));",
+                  "if (body.track && body.track.persistentID) {",
+                  "    pm.collectionVariables.set(\"currentTrackPersistentId\", body.track.persistentID);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1870a190-de5e-5c25-900a-2498bebcda51",
+          "name": "Now playing",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/now",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "now"
+              ]
+            },
+            "description": "The current playback snapshot without changing anything.\n\n| Field | Description |\n| --- | --- |\n| `state` | Music player state: `playing`, `paused`, `stopped`, `fast forwarding`, `rewinding` |\n| `position` | Elapsed seconds, or `null` |\n| `track` | `{name, artist, album, number, duration}` or `null`. `number` is the album track number, `duration` is seconds. |"
+          },
+          "response": [
+            {
+              "id": "3eaad1f5-96c0-5f59-86db-2beeefb46bd2",
+              "name": "Playing",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "now"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"state\": \"playing\",\n  \"position\": 42.5,\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"number\": 3,\n    \"duration\": 324.5\n  }\n}"
+            },
+            {
+              "id": "bf6905d9-4c2a-5923-80d1-727f4cc6dcff",
+              "name": "Music closed",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "now"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"state\": \"stopped\",\n  \"position\": null,\n  \"track\": null\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Playback snapshot shape\", () => {",
+                  "    pm.expect(body).to.have.property(\"state\");",
+                  "    pm.expect(body).to.have.property(\"position\");",
+                  "    pm.expect(body).to.have.property(\"track\");",
+                  "});",
+                  "if (body.track) {",
+                  "    pm.test(\"Track summary fields\", () => {",
+                  "        pm.expect(body.track).to.include.keys(\"name\", \"artist\", \"album\", \"number\", \"duration\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "8587937b-4051-50fc-8709-c73b4e15ca18",
+          "name": "Album track list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/album",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "album"
+              ]
+            },
+            "description": "Track list for the album of the current song (the \"back of the sleeve\" in the web player).\n\n| Field | Description |\n| --- | --- |\n| `album` | Album title (empty when unknown) |\n| `source` | `Library`, `Apple Music` (iTunes lookup for streams/incomplete albums), or empty |\n| `current` / `artist` | Current song title and artist, when available |\n| `tracks` | `[{disc, number, name, duration}]` sorted by disc then track. Empty means no listing. |"
+          },
+          "response": [
+            {
+              "id": "e24fbc39-8628-50c8-a8ed-ed9214ed4238",
+              "name": "Library album",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/album",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "album"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"album\": \"Time Out\",\n  \"tracks\": [\n    {\n      \"name\": \"Blue Rondo \\u00e0 la Turk\",\n      \"number\": 1,\n      \"disc\": 1,\n      \"duration\": 404.2\n    },\n    {\n      \"name\": \"Strange Meadow Lark\",\n      \"number\": 2,\n      \"disc\": 1,\n      \"duration\": 442.1\n    },\n    {\n      \"name\": \"Take Five\",\n      \"number\": 3,\n      \"disc\": 1,\n      \"duration\": 324.5\n    }\n  ],\n  \"source\": \"Library\",\n  \"current\": \"Take Five\",\n  \"artist\": \"The Dave Brubeck Quartet\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "pm.test(\"Has album and tracks\", () => pm.expect(pm.response.json()).to.include.keys(\"album\", \"tracks\", \"source\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "e714760b-04c6-56c7-b25e-34f7437290ae",
+          "name": "Live events (SSE)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ]
+            },
+            "description": "Server-sent event stream (`text/event-stream`). Postman shows each event as it arrives; press\n**Cancel** to close the stream. The connection stays open until you close it.\n\n- Starts with a `: connected` comment, then one `data: {json}` event about every 2 seconds.\n  Commands such as `/next` trigger an earlier update.\n- Each snapshot has the `/now` fields plus `id` (current track `persistentID`), `shuffle`,\n  `repeat`, `nextUp` (`null` or `{name, artist, source}` where source is `queue`, `playlist`\n  or `repeat`), `volume`, `muted`, and `uiVersion` (build fingerprint). On failure the\n  snapshot is `{\"error\":\"Music unavailable\",\"uiVersion\":\"…\"}`.\n- Response headers include `X-Player-Version` (build fingerprint) and `X-Player-Remote`\n  (`yes` when the client is not this Mac).\n- At most 16 concurrent streams. The 17th gets `503 stream unavailable`."
+          },
+          "response": [
+            {
+              "id": "83705b3d-3a03-5b8a-8fd9-6ec7fba78a9b",
+              "name": "Stream",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/events",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "events"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/event-stream"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": ": connected\n\ndata: {\"state\":\"playing\",\"position\":42.5,\"track\":{\"name\":\"Take Five\",\"artist\":\"The Dave Brubeck Quartet\",\"album\":\"Time Out\",\"number\":3,\"duration\":324.5},\"id\":\"A1B2C3D4E5F60718\",\"shuffle\":false,\"repeat\":\"off\",\"nextUp\":{\"name\":\"Three to Get Ready\",\"artist\":\"The Dave Brubeck Quartet\",\"source\":\"playlist\"},\"volume\":42,\"muted\":false,\"uiVersion\":\"<sha256 build id>\"}\n\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "37d3370a-9dbb-5e1b-8f89-b08b3fdf1de0",
+      "name": "Artwork",
+      "description": "Cover images. Responses are binary; Postman previews them in the **Body** tab.\nMissing or unreadable artwork returns `404 no artwork` (plain text).",
+      "item": [
+        {
+          "id": "5a5df8eb-67fc-583c-9594-12384324e502",
+          "name": "Current cover",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/artwork",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "artwork"
+              ]
+            },
+            "description": "The current track's original cover as JPEG, PNG, GIF, or WebP (`Content-Type` set by sniffing\nthe image bytes). For Apple Music streams the server waits for macOS Now Playing to match the\nsong before returning a cover, so a brand-new track can briefly return 404."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Image or no artwork\", () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Image content type\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^image\\/(jpeg|png|gif|webp)$/));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "749f2bba-2736-5178-94c8-397e6329547c",
+          "name": "Current cover (checked against a track)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/artwork?id={{currentTrackPersistentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "artwork"
+              ],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{currentTrackPersistentId}}",
+                  "description": "Hex persistentID of the track you expect to be current."
+                }
+              ]
+            },
+            "description": "Same as **Current cover**, but only returns the image if the current track's `persistentID`\nstill equals `id`. Otherwise it returns `404 no artwork`. The web player uses this to avoid\nshowing a previous song's cover after a skip.\n\n`id` is the hexadecimal `persistentID` (the `id` field in `/events` snapshots, or\n`track.persistentID` in `/info`), **not** the numeric library ID used by `/thumbnail`.\nRun **Status → Server info** first to fill `{{currentTrackPersistentId}}`.\n\nThe query string must be exactly `id=<persistentID>` with no other parameters."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Image or no artwork\", () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "0a1d6e86-fc67-5b71-ad36-c10d660ad2dc",
+          "name": "Track thumbnail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/thumbnail?id={{trackId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "thumbnail"
+              ],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{trackId}}",
+                  "description": "Required. Numeric library track ID, 1-2147483647."
+                }
+              ]
+            },
+            "description": "A small JPEG cover for any library track, by numeric library ID (from `/search`). Thumbnails\nare cached in memory on the Mac (up to 8 MB). Returns `404 no artwork` when the track has no\ncover, or `400 missing id` / `400 invalid id` for a bad `id`.\n\nRun **Library → Search library** first to fill `{{trackId}}`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"JPEG or no artwork\", () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"JPEG\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.eql(\"image/jpeg\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b81097dc-8e22-572e-8825-b49b20f0afd2",
+      "name": "Library",
+      "description": "Search the Mac's Music library and play a song from it. The library index is read in bulk and\ncached on the Mac for one minute, so the first search can take a few seconds.\n\nTrack objects: `id` (numeric library ID), `name`, `artist`, `album`, `albumArtist`,\n`duration` (seconds), `disc`, `number`.",
+      "item": [
+        {
+          "id": "f8e38ed8-804c-506b-b4d5-e394a50bf73e",
+          "name": "Search library",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/search?q={{searchText}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{searchText}}",
+                  "description": "Required. Search text, 1-200 characters."
+                }
+              ]
+            },
+            "description": "Find songs whose title, artist, album, or album artist contains `q`. Matching ignores case\nand accents (\"cafe\" finds \"Café\").\n\n- `q` must be the **only** query parameter; adding `&…` returns `400 invalid query`.\n- `+` and percent-encoding are decoded. After trimming, the text must be 1-200 characters\n  (`400 invalid search text`).\n- `500 library unavailable` when Music cannot be read.\n\n**Test side effect:** saves the first result's `id` to `{{trackId}}`."
+          },
+          "response": [
+            {
+              "id": "58cefa92-b4a3-5578-8a51-c88dbaae64f9",
+              "name": "Matches",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/search?q={{searchText}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "search"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "{{searchText}}",
+                      "description": "Required. Search text, 1-200 characters."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"tracks\": [\n    {\n      \"id\": 42,\n      \"name\": \"Take Five\",\n      \"artist\": \"The Dave Brubeck Quartet\",\n      \"album\": \"Time Out\",\n      \"albumArtist\": \"The Dave Brubeck Quartet\",\n      \"duration\": 324.5,\n      \"disc\": 1,\n      \"number\": 3\n    }\n  ]\n}"
+            },
+            {
+              "id": "c50788db-5a58-55f7-b9c3-3dc9214bd8df",
+              "name": "Invalid text",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/search?q={{searchText}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "search"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "{{searchText}}",
+                      "description": "Required. Search text, 1-200 characters."
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "invalid search text\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returns a tracks array\", () => pm.expect(body.tracks).to.be.an(\"array\"));",
+                  "if (body.tracks.length) {",
+                  "    pm.collectionVariables.set(\"trackId\", body.tracks[0].id);",
+                  "    console.log(\"trackId =\", body.tracks[0].id, body.tracks[0].name);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "be3bbacf-19ae-5e87-b1bb-e4ae4bf3ade4",
+          "name": "Album for a track",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/search?album={{trackId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "album",
+                  "value": "{{trackId}}",
+                  "description": "Required. Numeric library track ID whose album you want."
+                }
+              ]
+            },
+            "description": "All library tracks on the same album as track `album` (matched by album title **and** album\nartist). Returns an empty array when the track is unknown or has no album.\n`400 invalid album track id` for a non-numeric or out-of-range ID."
+          },
+          "response": [
+            {
+              "id": "1be6129c-5166-5af4-bcb1-cd513f26ab29",
+              "name": "Album",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/search?album={{trackId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "search"
+                  ],
+                  "query": [
+                    {
+                      "key": "album",
+                      "value": "{{trackId}}",
+                      "description": "Required. Numeric library track ID whose album you want."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"tracks\": [\n    {\n      \"id\": 42,\n      \"name\": \"Take Five\",\n      \"artist\": \"The Dave Brubeck Quartet\",\n      \"album\": \"Time Out\",\n      \"albumArtist\": \"The Dave Brubeck Quartet\",\n      \"duration\": 324.5,\n      \"disc\": 1,\n      \"number\": 3\n    }\n  ]\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "pm.test(\"Returns a tracks array\", () => pm.expect(pm.response.json().tracks).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1828069c-80e8-5f2b-818b-6d204d007c59",
+          "name": "Play library track",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/track/play?id={{trackId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "track",
+                "play"
+              ],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{trackId}}",
+                  "description": "Required. Numeric library track ID, 1-2147483647."
+                }
+              ]
+            },
+            "description": "Starts playing a library song immediately (launches Music if needed).\n\n- Success: `{\"id\": 42, \"name\": \"Take Five\"}`\n- `400 {\"error\":\"Song no longer available\"}` when the ID no longer exists.\n- `400 missing id` / `400 invalid id` for a bad `id`."
+          },
+          "response": [
+            {
+              "id": "10453d66-e71e-5758-bca8-a473b32728be",
+              "name": "Playing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/track/play?id={{trackId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "track",
+                    "play"
+                  ],
+                  "query": [
+                    {
+                      "key": "id",
+                      "value": "{{trackId}}",
+                      "description": "Required. Numeric library track ID, 1-2147483647."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": 42,\n  \"name\": \"Take Five\"\n}"
+            },
+            {
+              "id": "13b1559b-b91e-5312-9675-b620bc1e217d",
+              "name": "Gone",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/track/play?id={{trackId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "track",
+                    "play"
+                  ],
+                  "query": [
+                    {
+                      "key": "id",
+                      "value": "{{trackId}}",
+                      "description": "Required. Numeric library track ID, 1-2147483647."
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": \"Song no longer available\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "pm.test(\"Echoes id and name\", () => pm.expect(pm.response.json()).to.include.keys(\"id\", \"name\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "850a2c31-da5d-5b6a-8fcc-1407fec62347",
+      "name": "Playlists",
+      "description": "Browse and start the Mac's user playlists and Smart Playlists (folders and special library\nviews are excluded). Both requests launch Music if it is closed.\n\nMusic's numeric playlist IDs can change between sessions, so use an ID from a fresh listing.",
+      "item": [
+        {
+          "id": "aa4e1c56-8bc9-5e0c-a361-18f24116e8d7",
+          "name": "List playlists",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playlists",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playlists"
+              ]
+            },
+            "description": "Returns `{\"playlists\": [{id, name, smart, duration}]}`. `duration` is total seconds.\n\n**Test side effect:** saves the first playlist's `id` to `{{playlistId}}`."
+          },
+          "response": [
+            {
+              "id": "3a02de6b-fe94-5936-bf7e-e4e8c4307060",
+              "name": "Playlists",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/playlists",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "playlists"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"playlists\": [\n    {\n      \"id\": 1234,\n      \"name\": \"Late Night Jazz\",\n      \"smart\": false,\n      \"duration\": 5421\n    },\n    {\n      \"id\": 1290,\n      \"name\": \"Recently Added\",\n      \"smart\": true,\n      \"duration\": 98211\n    }\n  ]\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returns a playlists array\", () => pm.expect(body.playlists).to.be.an(\"array\"));",
+                  "if (body.playlists.length) {",
+                  "    pm.collectionVariables.set(\"playlistId\", body.playlists[0].id);",
+                  "    console.log(\"playlistId =\", body.playlists[0].id, body.playlists[0].name);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "5e2d4b83-c20a-53e5-9ba4-b25d3ca127c1",
+          "name": "Play playlist",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/playlist/play?id={{playlistId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "playlist",
+                "play"
+              ],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{playlistId}}",
+                  "description": "Required. Numeric playlist ID from List playlists."
+                }
+              ]
+            },
+            "description": "Starts a playlist from the beginning.\n\n- Success: `{\"id\": 1234, \"name\": \"Late Night Jazz\"}`\n- `400 {\"error\":\"Playlist no longer available\"}` or `400 {\"error\":\"Playlist is empty\"}`\n- `400 missing id` / `400 invalid id` for a bad `id`."
+          },
+          "response": [
+            {
+              "id": "361bb1ca-9dc3-5374-9d76-e97d8356fd0d",
+              "name": "Playing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/playlist/play?id={{playlistId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "playlist",
+                    "play"
+                  ],
+                  "query": [
+                    {
+                      "key": "id",
+                      "value": "{{playlistId}}",
+                      "description": "Required. Numeric playlist ID from List playlists."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": 1234,\n  \"name\": \"Late Night Jazz\"\n}"
+            },
+            {
+              "id": "fb863873-e09b-5a4a-8495-3fdcf113c446",
+              "name": "Empty",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/playlist/play?id={{playlistId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "playlist",
+                    "play"
+                  ],
+                  "query": [
+                    {
+                      "key": "id",
+                      "value": "{{playlistId}}",
+                      "description": "Required. Numeric playlist ID from List playlists."
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": \"Playlist is empty\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "pm.test(\"Echoes id and name\", () => pm.expect(pm.response.json()).to.include.keys(\"id\", \"name\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "48486243-c44b-5fe7-92ba-5605dafc8b27",
+      "name": "Playback",
+      "description": "Transport controls. **These change what the Mac is playing.** Each returns the playback\nsnapshot (`state`, `position`, `track`) after the change unless noted, and nudges `/events`\nlisteners to update early.\n\nIf the Music script fails, the server returns `500` with `{\"error\":\"Music command failed\",\"track\":null}`.",
+      "item": [
+        {
+          "id": "26f71817-2887-588a-bd62-0f64bc81d11f",
+          "name": "Play",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/play",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "play"
+              ]
+            },
+            "description": "Starts or resumes playback. Launches Music if it is closed."
+          },
+          "response": [
+            {
+              "id": "bd769bba-d7a0-5d47-b883-8dfa080ab87f",
+              "name": "Playing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/play",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "play"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"state\": \"playing\",\n  \"position\": 42.5,\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"number\": 3,\n    \"duration\": 324.5\n  }\n}"
+            },
+            {
+              "id": "22bc6c52-3e1f-5175-b503-2a30cd16193a",
+              "name": "Script failed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/play",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "play"
+                  ]
+                }
+              },
+              "status": "Internal Server Error",
+              "code": 500,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": \"Music command failed\",\n  \"track\": null\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Playback snapshot shape\", () => {",
+                  "    pm.expect(body).to.have.property(\"state\");",
+                  "    pm.expect(body).to.have.property(\"position\");",
+                  "    pm.expect(body).to.have.property(\"track\");",
+                  "});",
+                  "if (body.track) {",
+                  "    pm.test(\"Track summary fields\", () => {",
+                  "        pm.expect(body.track).to.include.keys(\"name\", \"artist\", \"album\", \"number\", \"duration\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b2d9ae4d-05d4-504b-835f-b2b8c06575d1",
+          "name": "Pause",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pause",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pause"
+              ]
+            },
+            "description": "Pauses playback. Does nothing (and does not launch Music) when Music is closed."
+          },
+          "response": [
+            {
+              "id": "f2719f59-5197-523b-a433-a1dbc23ee992",
+              "name": "Paused",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/pause",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "pause"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"state\": \"paused\",\n  \"position\": 42.5,\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"number\": 3,\n    \"duration\": 324.5\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Playback snapshot shape\", () => {",
+                  "    pm.expect(body).to.have.property(\"state\");",
+                  "    pm.expect(body).to.have.property(\"position\");",
+                  "    pm.expect(body).to.have.property(\"track\");",
+                  "});",
+                  "if (body.track) {",
+                  "    pm.test(\"Track summary fields\", () => {",
+                  "        pm.expect(body.track).to.include.keys(\"name\", \"artist\", \"album\", \"number\", \"duration\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "ef49da09-57c7-5a95-87dd-dbbfc69e863a",
+          "name": "Resume",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/resume",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resume"
+              ]
+            },
+            "description": "Resumes only if Music is currently **paused**; otherwise leaves playback alone. Never launches Music."
+          },
+          "response": [
+            {
+              "id": "e3ae6a50-f338-5e68-8d75-e47a90e7a20e",
+              "name": "Playing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/resume",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "resume"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"state\": \"playing\",\n  \"position\": 42.5,\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"number\": 3,\n    \"duration\": 324.5\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Playback snapshot shape\", () => {",
+                  "    pm.expect(body).to.have.property(\"state\");",
+                  "    pm.expect(body).to.have.property(\"position\");",
+                  "    pm.expect(body).to.have.property(\"track\");",
+                  "});",
+                  "if (body.track) {",
+                  "    pm.test(\"Track summary fields\", () => {",
+                  "        pm.expect(body.track).to.include.keys(\"name\", \"artist\", \"album\", \"number\", \"duration\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "4e72ce3a-427c-5bdb-a2ce-3a6e8878408a",
+          "name": "Toggle play/pause",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/toggle",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "toggle"
+              ]
+            },
+            "description": "Toggles between play and pause (Music's `playpause`). Launches Music if needed."
+          },
+          "response": [
+            {
+              "id": "5ea6fdc1-6371-51ac-9df6-0c5ec0cfa20d",
+              "name": "Paused",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/toggle",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "toggle"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"state\": \"paused\",\n  \"position\": 42.5,\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"number\": 3,\n    \"duration\": 324.5\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Playback snapshot shape\", () => {",
+                  "    pm.expect(body).to.have.property(\"state\");",
+                  "    pm.expect(body).to.have.property(\"position\");",
+                  "    pm.expect(body).to.have.property(\"track\");",
+                  "});",
+                  "if (body.track) {",
+                  "    pm.test(\"Track summary fields\", () => {",
+                  "        pm.expect(body.track).to.include.keys(\"name\", \"artist\", \"album\", \"number\", \"duration\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "fac398fc-a5dc-5a14-914d-b6c416efc5a2",
+          "name": "Next track",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/next",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "next"
+              ]
+            },
+            "description": "Skips to the next track and waits up to 1.5 s for the track to change, so the response describes the new song."
+          },
+          "response": [
+            {
+              "id": "55eb95d0-1531-5f93-9544-dbc3a74f5f72",
+              "name": "Next",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/next",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "next"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"state\": \"playing\",\n  \"position\": 0.2,\n  \"track\": {\n    \"name\": \"Three to Get Ready\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"number\": 4,\n    \"duration\": 324.1\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Playback snapshot shape\", () => {",
+                  "    pm.expect(body).to.have.property(\"state\");",
+                  "    pm.expect(body).to.have.property(\"position\");",
+                  "    pm.expect(body).to.have.property(\"track\");",
+                  "});",
+                  "if (body.track) {",
+                  "    pm.test(\"Track summary fields\", () => {",
+                  "        pm.expect(body.track).to.include.keys(\"name\", \"artist\", \"album\", \"number\", \"duration\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "feb17111-d969-541d-8150-640ce6678838",
+          "name": "Previous track",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/previous",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "previous"
+              ]
+            },
+            "description": "Goes back one track (Music restarts the current song if it is past the first few seconds). Waits up to 1.5 s for the change."
+          },
+          "response": [
+            {
+              "id": "03437876-20ce-5db7-bd23-56382332523d",
+              "name": "Previous",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/previous",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "previous"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"state\": \"playing\",\n  \"position\": 42.5,\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"number\": 3,\n    \"duration\": 324.5\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Playback snapshot shape\", () => {",
+                  "    pm.expect(body).to.have.property(\"state\");",
+                  "    pm.expect(body).to.have.property(\"position\");",
+                  "    pm.expect(body).to.have.property(\"track\");",
+                  "});",
+                  "if (body.track) {",
+                  "    pm.test(\"Track summary fields\", () => {",
+                  "        pm.expect(body.track).to.include.keys(\"name\", \"artist\", \"album\", \"number\", \"duration\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a6209019-43b1-576b-9159-745928981f5b",
+          "name": "Seek",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seek?position={{seekPosition}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seek"
+              ],
+              "query": [
+                {
+                  "key": "position",
+                  "value": "{{seekPosition}}",
+                  "description": "Required. Whole seconds from the start, 0-99999999."
+                }
+              ]
+            },
+            "description": "Jumps to an absolute position, in whole seconds from the start of the track.\n\n- `position` is required: digits only, up to 8 of them (no decimals or signs).\n- `400 invalid position` for a missing or malformed value.\n- `500` when Music is closed."
+          },
+          "response": [
+            {
+              "id": "aa4cf194-7d22-532d-8549-b4788a5a6cde",
+              "name": "Seeked",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/seek?position={{seekPosition}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "seek"
+                  ],
+                  "query": [
+                    {
+                      "key": "position",
+                      "value": "{{seekPosition}}",
+                      "description": "Required. Whole seconds from the start, 0-99999999."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"state\": \"playing\",\n  \"position\": 30,\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"number\": 3,\n    \"duration\": 324.5\n  }\n}"
+            },
+            {
+              "id": "970d8f16-a713-5a5b-ba99-c25858d42aa3",
+              "name": "Bad position",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/seek?position={{seekPosition}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "seek"
+                  ],
+                  "query": [
+                    {
+                      "key": "position",
+                      "value": "{{seekPosition}}",
+                      "description": "Required. Whole seconds from the start, 0-99999999."
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "invalid position\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Playback snapshot shape\", () => {",
+                  "    pm.expect(body).to.have.property(\"state\");",
+                  "    pm.expect(body).to.have.property(\"position\");",
+                  "    pm.expect(body).to.have.property(\"track\");",
+                  "});",
+                  "if (body.track) {",
+                  "    pm.test(\"Track summary fields\", () => {",
+                  "        pm.expect(body.track).to.include.keys(\"name\", \"artist\", \"album\", \"number\", \"duration\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "fd4fb534-1ff5-531b-8689-b2b6c0aac5b3",
+          "name": "Toggle shuffle",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/shuffle",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "shuffle"
+              ]
+            },
+            "description": "Flips shuffle and returns the new state: `{\"shuffle\": true}`."
+          },
+          "response": [
+            {
+              "id": "0c053e89-6564-554a-9db6-74fe566c3330",
+              "name": "Shuffle on",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/shuffle",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "shuffle"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"shuffle\": true\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "pm.test(\"shuffle is boolean\", () => pm.expect(pm.response.json().shuffle).to.be.a(\"boolean\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a9dce21d-914f-56a7-ac4c-ba5d53b9e431",
+          "name": "Cycle repeat",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repeat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repeat"
+              ]
+            },
+            "description": "Cycles repeat `off` → `all` → `one` → `off` and returns the new mode: `{\"repeat\": \"all\"}`."
+          },
+          "response": [
+            {
+              "id": "c4a01ebd-e030-53ce-a360-dfc5267319e1",
+              "name": "Repeat all",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/repeat",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "repeat"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"repeat\": \"all\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "pm.test(\"repeat mode\", () => pm.expect(pm.response.json().repeat).to.be.oneOf([\"off\", \"all\", \"one\"]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "48d0db4c-7691-54ae-a59c-6d671d0df5ba",
+      "name": "Volume",
+      "description": "The **Mac's system output** volume and mute (not Music's own volume slider). Every endpoint\nreturns the level and mute status after any change: `{\"volume\": 42, \"muted\": false}`.\n\n`amount` rules: digits only, at most one `amount=` parameter, and a bare `amount` without a\nvalue is rejected. Violations return `400 invalid volume amount`.",
+      "item": [
+        {
+          "id": "0ac43387-890f-50a8-84e2-e348f882c7cc",
+          "name": "Get volume",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/volume",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "volume"
+              ]
+            },
+            "description": "Reads the current output volume (0-100) and mute status. Changes nothing."
+          },
+          "response": [
+            {
+              "id": "91dd1c27-8a07-50a7-8cfe-c42ee92babdb",
+              "name": "Volume",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/volume",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "volume"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"volume\": 42,\n  \"muted\": false\n}"
+            },
+            {
+              "id": "20545925-bda9-5a06-b913-8077e7ac677b",
+              "name": "Script failed",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/volume",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "volume"
+                  ]
+                }
+              },
+              "status": "Internal Server Error",
+              "code": 500,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": \"volume command failed\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Volume is 0-100 and muted is boolean\", () => {",
+                  "    pm.expect(body.volume).to.be.within(0, 100);",
+                  "    pm.expect(body.muted).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "35d85081-6ad5-5854-a2b9-543334e0b013",
+          "name": "Volume up",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/volume/up",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "volume",
+                "up"
+              ],
+              "query": [
+                {
+                  "key": "amount",
+                  "value": "{{volumeStep}}",
+                  "description": "Optional. Step size 1-100. Default 5.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Raises output volume by `amount` points (default **5**), clamped at 100.\nEnable the `amount` parameter to use a different step."
+          },
+          "response": [
+            {
+              "id": "049f0dea-b3f0-5033-8ab0-d854afd5c2a4",
+              "name": "Raised",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/volume/up",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "volume",
+                    "up"
+                  ],
+                  "query": [
+                    {
+                      "key": "amount",
+                      "value": "{{volumeStep}}",
+                      "description": "Optional. Step size 1-100. Default 5.",
+                      "disabled": true
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"volume\": 47,\n  \"muted\": false\n}"
+            },
+            {
+              "id": "72314245-ac13-555e-a455-84bb4a54926e",
+              "name": "Invalid amount",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/volume/up",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "volume",
+                    "up"
+                  ],
+                  "query": [
+                    {
+                      "key": "amount",
+                      "value": "{{volumeStep}}",
+                      "description": "Optional. Step size 1-100. Default 5.",
+                      "disabled": true
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "invalid volume amount\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Volume is 0-100 and muted is boolean\", () => {",
+                  "    pm.expect(body.volume).to.be.within(0, 100);",
+                  "    pm.expect(body.muted).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a11d8cc7-c84b-50fc-9754-570e27028508",
+          "name": "Volume down",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/volume/down",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "volume",
+                "down"
+              ],
+              "query": [
+                {
+                  "key": "amount",
+                  "value": "{{volumeStep}}",
+                  "description": "Optional. Step size 1-100. Default 5.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Lowers output volume by `amount` points (default **5**), clamped at 0.\nEnable the `amount` parameter to use a different step."
+          },
+          "response": [
+            {
+              "id": "deb46669-6fcd-51df-8d31-bc97cbecbb39",
+              "name": "Lowered",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/volume/down",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "volume",
+                    "down"
+                  ],
+                  "query": [
+                    {
+                      "key": "amount",
+                      "value": "{{volumeStep}}",
+                      "description": "Optional. Step size 1-100. Default 5.",
+                      "disabled": true
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"volume\": 37,\n  \"muted\": false\n}"
+            },
+            {
+              "id": "540ae338-d947-5d7f-8482-5687d8b4db2d",
+              "name": "Invalid amount",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/volume/down",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "volume",
+                    "down"
+                  ],
+                  "query": [
+                    {
+                      "key": "amount",
+                      "value": "{{volumeStep}}",
+                      "description": "Optional. Step size 1-100. Default 5.",
+                      "disabled": true
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "invalid volume amount\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Volume is 0-100 and muted is boolean\", () => {",
+                  "    pm.expect(body.volume).to.be.within(0, 100);",
+                  "    pm.expect(body.muted).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "58519aba-7e38-59a9-9446-a4505843b0bb",
+          "name": "Set volume",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/volume/set?amount={{volumeLevel}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "volume",
+                "set"
+              ],
+              "query": [
+                {
+                  "key": "amount",
+                  "value": "{{volumeLevel}}",
+                  "description": "Required. Exact level 0-100."
+                }
+              ]
+            },
+            "description": "Sets output volume to an exact level. `amount` is **required** (0-100)."
+          },
+          "response": [
+            {
+              "id": "79f8d675-8743-5b65-9219-9ce2fadbff0b",
+              "name": "Set",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/volume/set?amount={{volumeLevel}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "volume",
+                    "set"
+                  ],
+                  "query": [
+                    {
+                      "key": "amount",
+                      "value": "{{volumeLevel}}",
+                      "description": "Required. Exact level 0-100."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"volume\": 50,\n  \"muted\": false\n}"
+            },
+            {
+              "id": "232f60ec-9017-5e62-a008-533d7913bd12",
+              "name": "Invalid amount",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/volume/set?amount={{volumeLevel}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "volume",
+                    "set"
+                  ],
+                  "query": [
+                    {
+                      "key": "amount",
+                      "value": "{{volumeLevel}}",
+                      "description": "Required. Exact level 0-100."
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "invalid volume amount\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Volume is 0-100 and muted is boolean\", () => {",
+                  "    pm.expect(body.volume).to.be.within(0, 100);",
+                  "    pm.expect(body.muted).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "39998875-9d59-5cdc-af18-707e741a0aef",
+          "name": "Toggle mute",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/mute",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mute"
+              ]
+            },
+            "description": "Toggles system output mute and returns the new state."
+          },
+          "response": [
+            {
+              "id": "f25faa11-dce6-5482-9bb5-d84919a366b8",
+              "name": "Muted",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/mute",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mute"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"volume\": 42,\n  \"muted\": true\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Volume is 0-100 and muted is boolean\", () => {",
+                  "    pm.expect(body.volume).to.be.within(0, 100);",
+                  "    pm.expect(body.muted).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f880229b-f725-524d-8a40-7ce5f5507414",
+      "name": "Error cases",
+      "description": "Requests that demonstrate the server's error responses. Errors are plain text\n(`text/plain`, one line) except where an endpoint documents a JSON error. None of these\nchange playback.\n\n| Status | Body | When |\n| --- | --- | --- |\n| 400 | `bad request` | Malformed request line or headers, request target over 2048 bytes, headers over 8 KB |\n| 400 | endpoint-specific | Invalid query parameters (see each request) |\n| 401 | `unauthorized` | Token configured and the `Authorization` header is missing, wrong, or sent twice. Includes `WWW-Authenticate: Bearer`. |\n| 403 | `forbidden` | `Sec-Fetch-Site` header is anything other than `same-origin` or `none` (cross-site browser request) |\n| 404 | `not found` | Unknown path |\n| 405 | `method not allowed` | Any method other than `GET` or `POST` |\n| 500 | JSON `error` | The Music or volume script failed |\n| 503 | `stream unavailable` | More than 16 `/events` listeners |",
+      "item": [
+        {
+          "id": "668e34e3-2dc4-540e-8307-0f3370437993",
+          "name": "Wrong token (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer definitely-not-the-token",
+                "description": "Overrides the collection's bearer auth."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/now",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "now"
+              ]
+            },
+            "description": "Sends a deliberately wrong bearer token. Only meaningful when the server was started with a\ntoken (`PLAYER_TOKEN`, `--token`, or `token =` in the config file); without one the server\nignores `Authorization` and returns 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "id": "6e69f39f-9840-57b6-bcd9-b8b785a004f4",
+              "name": "Unauthorized",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer definitely-not-the-token",
+                    "description": "Overrides the collection's bearer auth."
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "now"
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "unauthorized\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    console.warn(\"Server has no token configured, so auth is off.\");",
+                  "    pm.test(\"Auth disabled on server\", () => pm.expect(pm.response.code).to.eql(200));",
+                  "} else {",
+                  "    pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "    pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"unauthorized\"));",
+                  "    pm.test(\"WWW-Authenticate: Bearer\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.eql(\"Bearer\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "59324a3d-109d-5977-a1e0-9a8a0dd06d83",
+          "name": "Cross-site request (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Sec-Fetch-Site",
+                "value": "cross-site"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/now",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "now"
+              ]
+            },
+            "description": "Simulates a browser request from another site. The server rejects any `Sec-Fetch-Site`\nvalue other than `same-origin` or `none` to block cross-site request forgery against the\nAPI. (A wrong token is checked first, so this returns 401 if `{{token}}` is wrong.)"
+          },
+          "response": [
+            {
+              "id": "4275efa9-2426-509c-93ba-2c6e71303764",
+              "name": "Forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Sec-Fetch-Site",
+                    "value": "cross-site"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "now"
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "forbidden\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"forbidden\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1ed07b56-f5e4-5b55-9ac8-07cc2ae49af7",
+          "name": "Unknown path (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/does-not-exist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "does-not-exist"
+              ]
+            },
+            "description": "Any path not in `/info` → `server.endpoints` (and not a public asset) returns 404."
+          },
+          "response": [
+            {
+              "id": "470ef42d-b518-556c-a765-4d2a8f637a3c",
+              "name": "Not found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/does-not-exist",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "does-not-exist"
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "not found\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"not found\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "cecf2763-f40b-5c41-8411-6c2e17e20a16",
+          "name": "Unsupported method (405)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/now",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "now"
+              ]
+            },
+            "description": "Only `GET` and `POST` are accepted, on every path."
+          },
+          "response": [
+            {
+              "id": "3a0710aa-4e34-5de0-8466-bb543a53b1f7",
+              "name": "Method not allowed",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "now"
+                  ]
+                }
+              },
+              "status": "Method Not Allowed",
+              "code": 405,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "method not allowed\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 405\", () => pm.response.to.have.status(405));",
+                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"method not allowed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b62c85ff-c379-5b65-9996-f643cffc83d4",
+          "name": "Volume amount out of range (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/volume/set?amount=101",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "volume",
+                "set"
+              ],
+              "query": [
+                {
+                  "key": "amount",
+                  "value": "101",
+                  "description": "Out of range on purpose."
+                }
+              ]
+            },
+            "description": "`amount` above 100 is rejected before the volume changes."
+          },
+          "response": [
+            {
+              "id": "4644f6d8-534d-5187-8a5b-963aa428e82e",
+              "name": "Invalid amount",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/volume/set?amount=101",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "volume",
+                    "set"
+                  ],
+                  "query": [
+                    {
+                      "key": "amount",
+                      "value": "101",
+                      "description": "Out of range on purpose."
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "invalid volume amount\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"invalid volume amount\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "c6c51270-0459-5abe-8157-a3a88c8b5433",
+          "name": "Missing id (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/track/play",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "track",
+                "play"
+              ]
+            },
+            "description": "`/track/play`, `/playlist/play`, and `/thumbnail` require `id=` as the first query parameter."
+          },
+          "response": [
+            {
+              "id": "330e4a09-0c63-57f8-a04f-b10e8f28d8e1",
+              "name": "Missing id",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/track/play",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "track",
+                    "play"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "missing id\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"missing id\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "f2b3b414-a604-51f3-b16d-2ff81a1cf55e",
+          "name": "Search with extra parameter (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/search?q=jazz&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "jazz",
+                  "description": "Search text."
+                },
+                {
+                  "key": "limit",
+                  "value": "5",
+                  "description": "Not supported, triggers the error."
+                }
+              ]
+            },
+            "description": "`q` must be the only query parameter."
+          },
+          "response": [
+            {
+              "id": "f8b5eb90-19fd-5977-94c7-710808c82bf6",
+              "name": "Invalid query",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/search?q=jazz&limit=5",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "search"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "jazz",
+                      "description": "Search text."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "5",
+                      "description": "Not supported, triggers the error."
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "invalid query\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"invalid query\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "2e3b7dbf-b59f-5027-bc31-512d6a8135a9",
+          "name": "Seek without position (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seek",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seek"
+              ]
+            },
+            "description": "`position` is required."
+          },
+          "response": [
+            {
+              "id": "9f9b92a5-8ebe-594b-8d71-779ae7058a72",
+              "name": "Invalid position",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/seek",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "seek"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "invalid position\n"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Plain-text error message\", () => pm.expect(pm.response.text().trim()).to.eql(\"invalid position\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8888",
+      "type": "string",
+      "description": "Server origin with no trailing slash, e.g. http://mac-mini.local:8888 or https://mac-mini.local:8888."
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string",
+      "description": "Bearer token if the server requires one. Leave empty when authentication is off. Keep the real value in Current value only."
+    },
+    {
+      "key": "searchText",
+      "value": "jazz",
+      "type": "string",
+      "description": "Text for Library → Search library."
+    },
+    {
+      "key": "trackId",
+      "value": "",
+      "type": "string",
+      "description": "Numeric library track ID. Set by Library → Search library."
+    },
+    {
+      "key": "playlistId",
+      "value": "",
+      "type": "string",
+      "description": "Numeric playlist ID. Set by Playlists → List playlists."
+    },
+    {
+      "key": "currentTrackPersistentId",
+      "value": "",
+      "type": "string",
+      "description": "Hex persistentID of the current track. Set by Status → Server info."
+    },
+    {
+      "key": "seekPosition",
+      "value": "30",
+      "type": "string",
+      "description": "Whole seconds for Playback → Seek."
+    },
+    {
+      "key": "volumeLevel",
+      "value": "50",
+      "type": "string",
+      "description": "Exact level 0-100 for Volume → Set volume."
+    },
+    {
+      "key": "volumeStep",
+      "value": "10",
+      "type": "string",
+      "description": "Step 1-100 for Volume up/down when their amount parameter is enabled."
+    }
+  ]
+}

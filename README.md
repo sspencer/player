@@ -350,6 +350,13 @@ over a network. See [bearer token security guidance](https://www.rfc-editor.org/
 Every endpoint accepts both `GET` and `POST`. The examples use `POST` for
 commands that change playback or volume.
 
+To try the API in Postman, import
+[`postman/player.postman_collection.json`](postman/player.postman_collection.json).
+It documents every endpoint with example responses and tests. Set the
+collection variables `baseUrl` and, if authentication is on, `token`.
+Searching the library or listing playlists stores the first ID for the
+requests that play a track or playlist.
+
 | Path | Action | Success response |
 | --- | --- | --- |
 | `/now` | Read the current track without changing playback | Playback JSON |
