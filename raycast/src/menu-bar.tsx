@@ -28,6 +28,7 @@ export default function Command() {
     }
   }
 
+  const webUrl = serverUrl();
   const track = playback?.track;
   const playing = playback?.state === "playing";
   const title = track?.name ? shorten([track.name, track.artist].filter(Boolean).join(" — ")) : undefined;
@@ -65,7 +66,7 @@ export default function Command() {
       </MenuBarExtra.Section>
       <MenuBarExtra.Section>
         <MenuBarExtra.Item title="Open Now Playing" icon={Icon.AppWindow} onAction={openNowPlaying} />
-        <MenuBarExtra.Item title="Open Web Player" icon={Icon.Globe} onAction={() => open(serverUrl())} />
+        {webUrl ? <MenuBarExtra.Item title="Open Web Player" icon={Icon.Globe} onAction={() => open(webUrl)} /> : null}
         <MenuBarExtra.Item
           title="Shuffle"
           icon={Icon.Shuffle}

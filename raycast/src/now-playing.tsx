@@ -95,6 +95,7 @@ export default function Command() {
     }
   }
 
+  const webUrl = serverUrl();
   const track = snapshot?.track;
   const playing = snapshot?.state === "playing";
   const elapsed =
@@ -165,7 +166,7 @@ export default function Command() {
               shortcut={{ modifiers: ["opt"], key: "r" }}
               onAction={() => toggleMode("/repeat")}
             />
-            <Action.OpenInBrowser title="Open Web Player" url={serverUrl()} />
+            {webUrl ? <Action.OpenInBrowser title="Open Web Player" url={webUrl} /> : null}
           </ActionPanel.Section>
         </ActionPanel>
       }

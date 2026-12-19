@@ -83,13 +83,20 @@ export class PlayerError extends Error {
   }
 }
 
+function parseServerUrl(raw: string): URL | undefined {
+  const address = raw.trim().replace(/\/+$/, "");
+  try {
+    return new URL(address + "/");
+  } catch {
+    return undefined;
+  }
+}
+
 function settings(): Settings {
   const preferences = getPreferenceValues<Preferences>();
-  const address = preferences.serverUrl.trim().replace(/\/+$/, "");
-  let base: URL;
-  try {
-    base = new URL(address + "/");
-  } catch {
+  const base = parseServerUrl(preferences.serverUrl);
+  if (!base) {
+    const address = preferences.serverUrl.trim().replace(/\/+$/, "");
     throw new PlayerError(`“${address}” isn't a valid server URL. Check the extension preferences.`);
   }
   return {
@@ -99,8 +106,8 @@ function settings(): Settings {
   };
 }
 
-export function serverUrl(): string {
-  return settings().base.toString();
+export function serverUrl(): string | undefined {
+  return parseServerUrl(getPreferenceValues<Preferences>().serverUrl)?.toString();
 }
 
 export function volumeStep(): number {
