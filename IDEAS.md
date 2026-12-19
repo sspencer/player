@@ -12,6 +12,7 @@
 
 ## Decks and display
 
+- [x] Collapse the display selector to the current mode after a choice or five seconds of inactivity.
 - [x] Add Cinema mode with full-screen artwork and a large serif title.
 - [x] Use two colors from the cover for the other modes, with matching text and controls.
 - [x] Flip the sleeve to read the album track listing.

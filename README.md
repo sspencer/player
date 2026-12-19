@@ -111,8 +111,12 @@ audio focus from other apps while Music plays.
 
 ### Display modes
 
-Choose **Vinyl**, **Cassette**, **CD**, **Artwork**, or **Cinema** without
-interrupting playback. Artwork shows a still cover and keeps the timeline
+Tap the current mode at the top to choose **Vinyl**, **Cassette**, **CD**,
+**Artwork**, or **Cinema**. The selector closes when you choose a mode,
+tap elsewhere, press **Esc**, or leave it idle for five seconds.
+Keys **1**–**5** switch modes directly without interrupting playback.
+
+Artwork shows a still cover and keeps the timeline
 running. Cinema fills the background with the cover and puts the playback
 controls below a large serif title. Tap the cover thumbnail or press **T**
 to see the track list. In Vinyl and Cassette modes, tap the palette to

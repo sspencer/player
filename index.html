@@ -210,13 +210,18 @@ kbd{display:inline-block;min-width:26px;padding:3px 7px;border:1px solid #fff3;b
  .decks button{font-size:12px;padding:0 4px}
 }
 @media(max-width:410px){
- header:has(#refresh:not([hidden])) .decks button{font-size:0;gap:0;width:35px;padding:0;justify-content:center}
+ header:has(#refresh:not([hidden])) .decks.open button{font-size:0;gap:0;width:35px;padding:0;justify-content:center}
  header:has(#refresh:not([hidden])) .decks svg{display:block}
 }
 @media(max-width:370px){
  .decks button{font-size:0;gap:0;width:35px;padding:0;justify-content:center}
  .decks svg{display:block}
 }
+/* Keep the selected mode legible even on screens with an icon-only row. */
+.decks:not(.open) button:not([aria-pressed=true]){display:none}
+.decks:not(.open) [aria-pressed=true]{width:auto;font-size:14px;gap:8px;padding:0 14px}
+.decks:not(.open) button svg{display:block}
+.decks:not(.open) button:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg);margin-left:2px}
 /* Keep the cover and track list, without deck hardware or motion. */
 :is([data-deck=artwork],[data-deck=cd]) .sleeve{width:100%;justify-self:center;transform:none}
 @media(max-width:880px) and (orientation:portrait), (max-width:680px){
@@ -699,17 +704,48 @@ function save(key,value) {
   try { localStorage.setItem('player.'+key,value); } catch {}
 }
 for(const [key,options] of Object.entries(finishes)) preference(key,options.map(o=>o[0]));
-const decks=[...document.querySelectorAll('.decks button')];
+const deckBar=document.querySelector('.decks');
+const decks=[...deckBar.querySelectorAll('button')];
+let deckTimer;
+function delayCollapse() {
+  clearTimeout(deckTimer);
+  deckTimer=setTimeout(collapseDecks,5000);
+}
+function collapseDecks() {
+  const selected=decks.find(button=>button.value===document.body.dataset.deck);
+  selected.setAttribute('aria-expanded','false');
+  if(deckBar.contains(document.activeElement)) selected.focus({preventScroll:true});
+  deckBar.classList.remove('open');
+  clearTimeout(deckTimer);
+}
 preference('deck',decks.map(button=>button.value));
 function chooseDeck(deck) {
   save('deck',deck);
   if(coverUrl) displayCover();
-  for(const button of decks)
+  for(const button of decks) {
+    button.removeAttribute('aria-expanded');
     button.setAttribute('aria-pressed',String(button.value===deck));
+  }
+  collapseDecks();
   label($('finish'),deck==='tape'?'Cassette finish':'Turntable and vinyl finishes');
   if(deck==='tape' || deck==='cd') tick();
 }
-for(const button of decks) button.onclick=()=>chooseDeck(button.value);
+for(const button of decks) button.onclick=()=>{
+  if(deckBar.classList.contains('open')) return chooseDeck(button.value);
+  deckBar.classList.add('open');
+  button.setAttribute('aria-expanded','true');
+  delayCollapse();
+};
+deckBar.addEventListener('pointermove',()=>{
+  if(deckBar.classList.contains('open')) delayCollapse();
+});
+function checkDeckFocus(e) {
+  if(!deckBar.classList.contains('open')) return;
+  if(deckBar.contains(e.target)) delayCollapse();
+  else collapseDecks();
+}
+document.addEventListener('pointerdown',checkDeckFocus);
+document.addEventListener('focusin',checkDeckFocus);
 $('finish').onclick=()=>{
   const tape=document.body.dataset.deck==='tape';
   put('looksTitle',tape?'Cassette':'Turntable');
@@ -1700,6 +1736,18 @@ document.addEventListener('pointerdown',e=>{ clicked=e.target.closest('button');
 const repeatable=new Set(['ShiftArrowLeft','ShiftArrowRight','ArrowUp','ArrowDown']);
 document.addEventListener('keydown',e=>{
   if(document.querySelector('dialog[open]')) return;
+  if(deckBar.classList.contains('open')) {
+    if(e.key==='Escape') { collapseDecks();return; }
+    if(deckBar.contains(e.target) && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      if(e.key===' ') return;
+      if(e.key==='ArrowLeft' || e.key==='ArrowRight') {
+        e.preventDefault();
+        const step=e.key==='ArrowLeft'?-1:1;
+        decks[(decks.indexOf(e.target)+step+decks.length)%decks.length].focus();
+        return;
+      }
+    }
+  }
   if(e.key==='Escape' && !$('listing').inert) { flip(false);return; }
   if(e.target.closest('#listing') || e.target.matches('input,textarea') || e.altKey || e.metaKey || e.ctrlKey) return;
   // A keyboard-focused button keeps Space; after a click, Space plays or pauses.
