@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "684c8020-69f9-549b-ade1-439f1c4819f9",
     "name": "player",
-    "description": "HTTP API for [`player`](https://github.com/sspencer/player), a web remote for the macOS Music app.\nEvery request in this collection maps to a route in `Server.m`.\n\n## Getting started\n\n1. Build and start the server on the Mac running Music: `make && ./player`.\n2. Set the collection variables (**player → Variables**):\n   - `baseUrl`: `http://127.0.0.1:8888` on the Mac itself, or `http://mac-mini.local:8888` from another device.\n     Use `https://…` when the server runs with `--tls`.\n   - `token`: the bearer token if the server has one (`PLAYER_TOKEN`, `--token`, or `token =` in\n     `~/.config/player/config.ini`). Leave empty when authentication is off.\n     Put the real token in **Current value** only so it is not synced or exported.\n3. Run **Status → Now playing** to confirm the connection.\n\nThe first command that controls Music may trigger a macOS automation permission prompt on the Mac.\n\n## Folders\n\n| Folder | Purpose | Changes playback? |\n| --- | --- | --- |\n| Web app (public) | Page, manifest, service worker, icons. No auth. | No |\n| Status | `/health`, `/info`, `/now`, `/album`, `/events` | No |\n| Artwork | Current cover and library thumbnails | No |\n| Library | Search and play library songs | `/track/play` only |\n| Playlists | List and start playlists | `/playlist/play` only |\n| Playback | Play, pause, skip, seek, shuffle, repeat | **Yes** |\n| Volume | Mac system output volume and mute | **Yes** (except Get volume) |\n| Error cases | 400 / 401 / 403 / 404 / 405 responses | No |\n\n## Conventions\n\n- **Methods:** every API path accepts both `GET` and `POST`; anything else is `405`. This collection uses\n  `GET` for reads and `POST` for commands, but the server does not enforce the distinction.\n  Request bodies are ignored; all parameters go in the query string.\n- **Authentication:** the collection sends `Authorization: Bearer {{token}}` on every request except the\n  public web assets and `GET /health`. Missing, wrong, or duplicate credentials return `401 unauthorized`.\n  Plain HTTP exposes the token on the network, so prefer `--tls` or an SSH tunnel off the Mac.\n- **Responses:** JSON bodies end with a newline. Errors are JSON with a stable `code` and a readable `error`\n  message (see **Error cases**). All responses send `Cache-Control: no-store` and `Connection: close`.\n- **Unavailable values** are `null` (for example `position` and `track` when Music is stopped).\n- **IDs:** there are two kinds of track ID.\n  - Numeric **library ID** (`id` in `/search` results) for `/thumbnail`, `/track/play`, and `/search?album=`.\n  - Hex **persistentID** (`id` in `/events`, `track.persistentID` in `/info`) for `/artwork?id=`.\n\n## Request chaining\n\nTest scripts store IDs in collection variables so later requests work without copy-pasting:\n\n| Request | Sets |\n| --- | --- |\n| Status → Server info | `currentTrackPersistentId` |\n| Library → Search library | `trackId` (first result) |\n| Playlists → List playlists | `playlistId` (first playlist) |\n\n## HTTPS\n\nWith `./player --tls ~/.config/player/player.p12` the whole API, including `/events`, is HTTPS only.\nIf the certificate comes from mkcert, add mkcert's `rootCA.pem` under **Settings → Certificates → CA\ncertificates** in Postman, or turn off SSL certificate verification for local testing.",
+    "description": "HTTP API for [`player`](https://github.com/sspencer/player), a web remote for the macOS Music app.\nEvery request in this collection maps to a route in `Server.m`.\n\n## Getting started\n\n1. Build and start the server on the Mac running Music: `make && ./player`.\n2. Set the collection variables (**player → Variables**):\n   - `baseUrl`: `http://127.0.0.1:8888` on the Mac itself, or `http://mac-mini.local:8888` from another device.\n     Use `https://…` when the server runs with `--tls`.\n   - `token`: the bearer token if the server has one (`PLAYER_TOKEN`, `--token`, or `token =` in\n     `~/.config/player/config.ini`). Leave empty when authentication is off.\n     Put the real token in **Current value** only so it is not synced or exported.\n3. Run **Status → Now playing** to confirm the connection.\n\nThe first command that controls Music may trigger a macOS automation permission prompt on the Mac.\n\n## Folders\n\n| Folder | Purpose | Changes playback? |\n| --- | --- | --- |\n| Web app (public) | Page, manifest, service worker, icons. No auth. | No |\n| Status | `/health`, `/info`, `/now`, `/album`, `/lyrics`, `/events` | No |\n| Artwork | Current cover and library thumbnails | No |\n| Library | Search library songs and play a song or album | `/track/play` and `/album/play` |\n| Playlists | List and start playlists | `/playlist/play` only |\n| Playback | Play, pause, skip, seek, shuffle, repeat | **Yes** |\n| Volume | Mac system output volume and mute | **Yes** (except Get volume) |\n| Error cases | 400 / 401 / 403 / 404 / 405 responses | No |\n\n## Conventions\n\n- **Methods:** every API path accepts both `GET` and `POST`; anything else is `405`. This collection uses\n  `GET` for reads and `POST` for commands, but the server does not enforce the distinction.\n  Request bodies are ignored; all parameters go in the query string.\n- **Authentication:** the collection sends `Authorization: Bearer {{token}}` on every request except the\n  public web assets and `GET /health`. Missing, wrong, or duplicate credentials return `401 unauthorized`.\n  Plain HTTP exposes the token on the network, so prefer `--tls` or an SSH tunnel off the Mac.\n- **Responses:** JSON bodies end with a newline. Errors are JSON with a stable `code` and a readable `error`\n  message (see **Error cases**). All responses send `Cache-Control: no-store` and `Connection: close`.\n- **Unavailable values** are `null` (for example `position` and `track` when Music is stopped).\n- **IDs:** there are two kinds of track ID.\n  - Numeric **library ID** (`id` in `/search` results) for `/thumbnail`, `/track/play`, and `/search?album=`.\n  - Hex **persistentID** (`id` in `/events`, `track.persistentID` in `/info`) for `/artwork?id=`.\n\n## Request chaining\n\nTest scripts store IDs in collection variables so later requests work without copy-pasting:\n\n| Request | Sets |\n| --- | --- |\n| Status → Server info | `currentTrackPersistentId` |\n| Library → Search library | `trackId` (first result) |\n| Playlists → List playlists | `playlistId` (first playlist) |\n\n## HTTPS\n\nWith `./player --tls ~/.config/player/player.p12` the whole API, including `/events`, is HTTPS only.\nIf the certificate comes from mkcert, add mkcert's `rootCA.pem` under **Settings → Certificates → CA\ncertificates** in Postman, or turn off SSL certificate verification for local testing.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -337,7 +337,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"server\": {\n    \"version\": \"1.0.0\",\n    \"bind\": \"0.0.0.0\",\n    \"port\": 8888,\n    \"pid\": 4242,\n    \"hostname\": \"mac-mini.local\",\n    \"started_at\": \"2026-12-18T20:00:00Z\",\n    \"uptime_seconds\": 3600,\n    \"endpoints\": [\n      \"/health\",\n      \"/info\",\n      \"/now\",\n      \"/events\",\n      \"/artwork\",\n      \"/album\",\n      \"/search\",\n      \"/thumbnail\",\n      \"/track/play\",\n      \"/playlists\",\n      \"/playlist/play\",\n      \"/play\",\n      \"/pause\",\n      \"/resume\",\n      \"/toggle\",\n      \"/next\",\n      \"/previous\",\n      \"/seek\",\n      \"/shuffle\",\n      \"/repeat\",\n      \"/volume\",\n      \"/volume/up\",\n      \"/volume/down\",\n      \"/volume/set\",\n      \"/mute\"\n    ]\n  },\n  \"music\": {\n    \"running\": true,\n    \"playerState\": \"playing\",\n    \"shuffleEnabled\": false,\n    \"songRepeat\": \"off\",\n    \"soundVolume\": 100\n  },\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"trackNumber\": 3,\n    \"duration\": 324.5,\n    \"persistentID\": \"A1B2C3D4E5F60718\",\n    \"id\": 42\n  }\n}"
+              "body": "{\n  \"server\": {\n    \"version\": \"1.0.0\",\n    \"bind\": \"0.0.0.0\",\n    \"port\": 8888,\n    \"pid\": 4242,\n    \"hostname\": \"mac-mini.local\",\n    \"started_at\": \"2026-12-18T20:00:00Z\",\n    \"uptime_seconds\": 3600,\n    \"endpoints\": [\n      \"/health\",\n      \"/info\",\n      \"/now\",\n      \"/events\",\n      \"/artwork\",\n      \"/album\",\n      \"/search\",\n      \"/lyrics\",\n      \"/thumbnail\",\n      \"/track/play\",\n      \"/album/play\",\n      \"/playlists\",\n      \"/playlist/play\",\n      \"/play\",\n      \"/pause\",\n      \"/resume\",\n      \"/toggle\",\n      \"/next\",\n      \"/previous\",\n      \"/seek\",\n      \"/shuffle\",\n      \"/repeat\",\n      \"/volume\",\n      \"/volume/up\",\n      \"/volume/down\",\n      \"/volume/set\",\n      \"/mute\"\n    ]\n  },\n  \"music\": {\n    \"running\": true,\n    \"playerState\": \"playing\",\n    \"shuffleEnabled\": false,\n    \"songRepeat\": \"off\",\n    \"soundVolume\": 100\n  },\n  \"track\": {\n    \"name\": \"Take Five\",\n    \"artist\": \"The Dave Brubeck Quartet\",\n    \"album\": \"Time Out\",\n    \"trackNumber\": 3,\n    \"duration\": 324.5,\n    \"persistentID\": \"A1B2C3D4E5F60718\",\n    \"id\": 42\n  }\n}"
             },
             {
               "id": "3db750a8-b32e-5de2-81d7-10e142b34386",
@@ -574,6 +574,111 @@
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"JSON body\", () => pm.response.to.be.json);",
                   "pm.test(\"Has album and tracks\", () => pm.expect(pm.response.json()).to.include.keys(\"album\", \"tracks\", \"source\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "7f890775-947c-596c-8cb9-950035af4970",
+          "name": "Lyrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/lyrics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "lyrics"
+              ]
+            },
+            "description": "Lyrics for the current song, as stored in Music. Local and purchased songs can have lyrics;\nApple Music streams usually return `null` because Music's scripting interface doesn't expose\ntheir synced lyrics. Never launches Music.\n\n| Field | Description |\n| --- | --- |\n| `name` / `artist` / `album` | The song the lyrics belong to, so clients can ignore a stale reply |\n| `lyrics` | Plain text with `\\n` line breaks, or `null` |"
+          },
+          "response": [
+            {
+              "id": "2ac33736-c7f4-598b-8882-21787bbeddd6",
+              "name": "Lyrics",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/lyrics",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lyrics"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"name\": \"Take Five\",\n  \"artist\": \"The Dave Brubeck Quartet\",\n  \"album\": \"Time Out\",\n  \"lyrics\": \"First line of the verse\\nSecond line of the verse\"\n}"
+            },
+            {
+              "id": "fb2ce98a-c0a5-5172-8538-fa8a9b547a9c",
+              "name": "Stream without lyrics",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/lyrics",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lyrics"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"name\": \"Take Five\",\n  \"artist\": \"The Dave Brubeck Quartet\",\n  \"album\": \"Time Out\",\n  \"lyrics\": null\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "pm.test(\"Has lyrics field\", () => pm.expect(pm.response.json()).to.have.property(\"lyrics\"));"
                 ]
               }
             }
@@ -1097,6 +1202,135 @@
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"JSON body\", () => pm.response.to.be.json);",
                   "pm.test(\"Echoes id and name\", () => pm.expect(pm.response.json()).to.include.keys(\"id\", \"name\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a2dc49c6-cbc2-5557-8dd3-f44b9734549c",
+          "name": "Play album from track",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/album/play?id={{trackId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "album",
+                "play"
+              ],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{trackId}}",
+                  "description": "Required. Numeric library track ID to start from."
+                }
+              ]
+            },
+            "description": "Plays the album containing library track `id`, in disc and track order, starting at that\ntrack. Album membership matches `/search?album=` (same album title and album artist).\nShuffle is turned off so the order holds.\n\nMusic only continues in order from a playlist, so the server fills a playlist named\n**Player Album** with the album and reuses it each time. The playlist browser hides it.\n\n- Success: `{\"id\": 42, \"name\": \"Take Five\", \"album\": \"Time Out\", \"tracks\": 7}`\n- `400` with code `song_unavailable` for an unknown track, or `album_unavailable` when the\n  song has no album.\n- `400 missing_id` / `400 invalid_id` for a bad `id`."
+          },
+          "response": [
+            {
+              "id": "dd27181e-d4cd-5af3-81f7-39d2516f4088",
+              "name": "Playing album",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/album/play?id={{trackId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "album",
+                    "play"
+                  ],
+                  "query": [
+                    {
+                      "key": "id",
+                      "value": "{{trackId}}",
+                      "description": "Required. Numeric library track ID to start from."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": 42,\n  \"name\": \"Take Five\",\n  \"album\": \"Time Out\",\n  \"tracks\": 7\n}"
+            },
+            {
+              "id": "41114ab8-e763-5671-819d-536fc5a00c73",
+              "name": "No album",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/album/play?id={{trackId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "album",
+                    "play"
+                  ],
+                  "query": [
+                    {
+                      "key": "id",
+                      "value": "{{trackId}}",
+                      "description": "Required. Numeric library track ID to start from."
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "Connection",
+                  "value": "close"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": \"Song has no album\",\n  \"code\": \"album_unavailable\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON body\", () => pm.response.to.be.json);",
+                  "pm.test(\"Echoes track and album\", () => pm.expect(pm.response.json()).to.include.keys(\"id\", \"name\", \"album\", \"tracks\"));"
                 ]
               }
             }
@@ -2702,7 +2936,7 @@
     {
       "id": "f880229b-f725-524d-8a40-7ce5f5507414",
       "name": "Error cases",
-      "description": "Requests that demonstrate the server's error responses. Every error is JSON with a stable\n`code` for programs and an `error` message for people, for example\n`{\"error\":\"invalid volume amount\",\"code\":\"invalid_amount\"}`. None of these change playback.\n\n| Status | `code` | When |\n| --- | --- | --- |\n| 400 | `bad_request` | Malformed request line or headers, request target over 2048 bytes, headers over 8 KB |\n| 400 | `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album` | Invalid query parameters (see each request) |\n| 400 | `song_unavailable`, `playlist_unavailable`, `playlist_empty` | `/track/play` or `/playlist/play` could not start |\n| 401 | `unauthorized` | Token configured and the `Authorization` header is missing, wrong, or sent twice. Includes `WWW-Authenticate: Bearer`. |\n| 403 | `forbidden` | `Sec-Fetch-Site` header is anything other than `same-origin` or `none` (cross-site browser request) |\n| 404 | `not_found` | Unknown path |\n| 404 | `no_artwork` | No cover for `/artwork` or `/thumbnail` |\n| 405 | `method_not_allowed` | Any method other than `GET` or `POST` |\n| 500 | `music_failed`, `volume_failed`, `library_unavailable` | A Music or volume script failed |\n| 503 | `stream_unavailable` | More than 16 `/events` listeners |",
+      "description": "Requests that demonstrate the server's error responses. Every error is JSON with a stable\n`code` for programs and an `error` message for people, for example\n`{\"error\":\"invalid volume amount\",\"code\":\"invalid_amount\"}`. None of these change playback.\n\n| Status | `code` | When |\n| --- | --- | --- |\n| 400 | `bad_request` | Malformed request line or headers, request target over 2048 bytes, headers over 8 KB |\n| 400 | `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album` | Invalid query parameters (see each request) |\n| 400 | `song_unavailable`, `album_unavailable`, `playlist_unavailable`, `playlist_empty` | `/track/play`, `/album/play`, or `/playlist/play` could not start |\n| 401 | `unauthorized` | Token configured and the `Authorization` header is missing, wrong, or sent twice. Includes `WWW-Authenticate: Bearer`. |\n| 403 | `forbidden` | `Sec-Fetch-Site` header is anything other than `same-origin` or `none` (cross-site browser request) |\n| 404 | `not_found` | Unknown path |\n| 404 | `no_artwork` | No cover for `/artwork` or `/thumbnail` |\n| 405 | `method_not_allowed` | Any method other than `GET` or `POST` |\n| 500 | `music_failed`, `volume_failed`, `library_unavailable` | A Music or volume script failed |\n| 503 | `stream_unavailable` | More than 16 `/events` listeners |",
       "item": [
         {
           "id": "668e34e3-2dc4-540e-8307-0f3370437993",

@@ -28,9 +28,9 @@ Numbers stay fixed so ideas can be referenced by number.
 
 - [ ] **9.** Pair a device by scanning a QR code printed at startup, with the URL and
   token in the fragment. Optionally remember the token per device.
-- [ ] **10.** Show lyrics on the back of the sleeve for local tracks.
+- [x] **10.** Show lyrics on the back of the sleeve for local tracks.
 - [ ] **11.** Choose a Music EQ preset or turn the equalizer off from the remote.
-- [ ] **12.** Play an album in order starting from a selected track.
+- [x] **12.** Play an album in order starting from a selected track.
 
 ## Clients and integrations
 

@@ -153,7 +153,7 @@ static void testAuth(void) {
         assert([response containsString:@"401 Unauthorized"] && [response containsString:@"WWW-Authenticate: Bearer"]);
         assert(![response containsString:@"Secret"]);
     }
-    for (NSString *target in @[@"/events", @"/search?q=abc", @"/thumbnail?id=1", @"/track/play?id=1", @"/album", @"/playlists", @"/playlist/play?id=42", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5"])
+    for (NSString *target in @[@"/events", @"/search?q=abc", @"/thumbnail?id=1", @"/track/play?id=1", @"/album", @"/playlists", @"/playlist/play?id=42", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5", @"/lyrics", @"/album/play?id=1"])
         assert([get(s, target) containsString:@"401 Unauthorized"]);
     assert([exchange(s, @"GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\n") containsString:@"400 Bad Request"]);
     NSString *forbidden = exchange(s, @"GET /play HTTP/1.1\r\nSec-Fetch-Site: same-site\r\n\r\n");
@@ -169,11 +169,11 @@ static void testCommands(void) {
     FakeMusic *music = [FakeMusic new];
     Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
     NSDictionary *info = body(get(s, @"/info"))[@"server"];
-    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 25);
+    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 27);
     for (NSString *path in info[@"endpoints"]) {
         if ([path isEqual:@"/events"] || [path isEqual:@"/artwork"] || [path isEqual:@"/health"] ||
             [path isEqual:@"/search"] || [path isEqual:@"/thumbnail"]) continue;
-        NSString *query = ([path isEqual:@"/playlist/play"] || [path isEqual:@"/track/play"]) ? @"?id=42" :
+        NSString *query = ([path isEqual:@"/playlist/play"] || [path isEqual:@"/track/play"] || [path isEqual:@"/album/play"]) ? @"?id=42" :
                           [path isEqual:@"/seek"] ? @"?position=42" :
                           [path isEqual:@"/volume/set"] ? @"?amount=42" : @"";
         NSDictionary *result = body(get(s, [path stringByAppendingString:query]));
@@ -204,7 +204,7 @@ static void testCommands(void) {
         @"/playlist/play", @"/playlist/play?id=0", @"/playlist/play?id=-1", @"/playlist/play?id=1&id=2",
         @"/playlist/play?id=2147483648", @"/playlist/play?id=song",
         @"/search", @"/search?q=%20", @"/search?q=a&q=b", @"/search?q=%ZZ", @"/search?album=0",
-        @"/track/play?id=-1", @"/thumbnail?id=1&id=2",
+        @"/track/play?id=-1", @"/thumbnail?id=1&id=2", @"/album/play", @"/album/play?id=x",
         @"/seek", @"/seek?position=-1", @"/seek?position=123456789"]) {
         NSString *response = get(s, bad);
         assert([response containsString:@"400 Bad Request"] && [response containsString:@"application/json"]);

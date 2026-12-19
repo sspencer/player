@@ -90,6 +90,7 @@ text field or slider doesn't have focus.
 | **S** / **R** | Shuffle, repeat |
 | **1**–**5** | Vinyl, Cassette, CD, Artwork, Cinema |
 | **T** | Album track list |
+| **L** | Lyrics, when the song has them |
 | **/** | Search library |
 | **P** | Playlists |
 | **F** | Full screen |
@@ -154,6 +155,11 @@ accents, so “cafe” also finds “Café”.
 
 Select a song to play it immediately. Open an album to see its tracks in
 disc and track order, or choose an artist to browse their albums and songs.
+Selecting a song inside an album plays the album in order from that song,
+with shuffle turned off. Music can only continue in order from a playlist,
+so the player fills a playlist named **Player Album** with the album and
+reuses it each time. It appears in Music's sidebar and syncs like any other
+playlist if iCloud Music Library is on. The player's playlist browser hides it.
 
 ### Turntable
 
@@ -189,6 +195,13 @@ to preview a time on the display.
 Tap the sleeve, cassette, or CD deck to flip it over. Scroll through the album tracks
 and durations, with the current song highlighted. Tap **×** or press **Esc**
 to flip back. The list follows song changes while it's open.
+
+When the current song has lyrics stored in Music, **Tracks** and **Lyrics**
+tabs appear under the album title. Press **L** to open the lyrics directly.
+The back remembers your choice and shows the track list for songs without
+lyrics. Music stores lyrics with local and purchased songs. Apple Music
+streams usually have none, because Music's scripting interface doesn't
+expose its synced lyrics.
 
 The server looks up tracks on demand. It matches local tracks in the Mac’s
 Music library. For streams or incomplete albums, it can send the numeric
@@ -369,11 +382,13 @@ requests that play a track or playlist.
 | `/events` | Subscribe to live player updates | `text/event-stream` |
 | `/artwork` | Get the current cover, or HTTP 404 if unavailable | JPEG, PNG, GIF, or WebP |
 | `/album` | Read the current album’s track list | Album JSON |
+| `/lyrics` | Read the current song’s lyrics, or `null` | Lyrics JSON |
 | `/info` | Get server details, Music state, and the current track | JSON |
 | `/search?q=midnight` | Find songs by title, artist, album, or album artist | Tracks JSON |
 | `/search?album=42` | Get the album containing track 42 | Tracks JSON |
 | `/thumbnail?id=42` | Get a track’s cover thumbnail | JPEG or HTTP 404 |
 | `/track/play?id=42` | Play a library track | Selected track ID and name |
+| `/album/play?id=42` | Play track 42’s album in order, starting at track 42 | Track, album, and track count |
 | `/playlists` | List the Mac’s Music playlists | Playlists JSON |
 | `/playlist/play?id=42` | Start a playlist by numeric ID | Selected playlist ID and name |
 | `/play` | Start or resume playback | Playback JSON |
@@ -413,7 +428,7 @@ Every error response is JSON with a readable `error` message and a stable
 
 | Status | Codes |
 | --- | --- |
-| 400 | `bad_request`, `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album`, `song_unavailable`, `playlist_unavailable`, `playlist_empty` |
+| 400 | `bad_request`, `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album`, `song_unavailable`, `album_unavailable`, `playlist_unavailable`, `playlist_empty` |
 | 401 | `unauthorized` |
 | 403 | `forbidden` |
 | 404 | `not_found`, `no_artwork` |
@@ -443,7 +458,17 @@ or album lookup. Album lookup matches both the album title and album artist.
 curl -G --data-urlencode 'q=midnight' http://127.0.0.1:8888/search
 curl 'http://127.0.0.1:8888/search?album=42'
 curl -X POST 'http://127.0.0.1:8888/track/play?id=42'
+curl -X POST 'http://127.0.0.1:8888/album/play?id=42'
 ```
+
+`/album/play` returns `id`, `name`, `album`, and `tracks` (the album's track
+count). It returns HTTP 400 with `song_unavailable` for an unknown track or
+`album_unavailable` for a song without an album. See the
+[web player's album playback](#search-the-music-library) for how it keeps
+the order.
+
+`/lyrics` returns `name`, `artist`, `album`, and `lyrics` for the current
+song. `lyrics` is `null` when Music has none. It never opens Music.
 
 ### Playlist commands
 

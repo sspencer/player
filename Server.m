@@ -219,7 +219,7 @@ static BOOL remotePeer(NSString *peer) {
                   @"pid":@(getpid()), @"hostname":NSProcessInfo.processInfo.hostName,
                   @"started_at":timestamp(NSDate.date),
                   @"endpoints":@[@"/health", @"/info", @"/now", @"/events", @"/artwork", @"/album",
-                      @"/search", @"/thumbnail", @"/track/play",
+                      @"/lyrics", @"/search", @"/thumbnail", @"/track/play", @"/album/play",
                       @"/playlists", @"/playlist/play", @"/play", @"/pause",
                       @"/resume", @"/toggle", @"/next", @"/previous", @"/seek", @"/shuffle",
                       @"/repeat", @"/volume", @"/volume/up", @"/volume/down", @"/volume/set", @"/mute"]};
@@ -324,7 +324,7 @@ static BOOL remotePeer(NSString *peer) {
         return respond(client, 200, @"application/json", json(@{@"tracks":tracks}));
     }
     NSInteger value = 0;
-    if ([@[@"/playlist/play", @"/track/play", @"/thumbnail"] containsObject:path]) {
+    if ([@[@"/playlist/play", @"/track/play", @"/album/play", @"/thumbnail"] containsObject:path]) {
         if (![request.query hasPrefix:@"id="]) return fail(client, 400, @"missing_id", @"missing id");
         value = number([request.query substringFromIndex:3], 10);
         if (value <= 0 || value > INT32_MAX) return fail(client, 400, @"invalid_id", @"invalid id");
@@ -363,7 +363,7 @@ static BOOL remotePeer(NSString *peer) {
         if (!body) body = [action hasPrefix:@"volume"] || [action isEqual:@"mute"]
             ? @{@"error":@"volume command failed", @"code":@"volume_failed"}
             : @{@"error":@"Music command failed", @"code":@"music_failed", @"track":NSNull.null};
-        if (![@[@"playlists", @"album", @"now", @"volume"] containsObject:action]) [self refresh];
+        if (![@[@"playlists", @"album", @"lyrics", @"now", @"volume"] containsObject:action]) [self refresh];
     }
     return respond(client, status, @"application/json", json(body));
 }

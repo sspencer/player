@@ -253,6 +253,10 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
 #listSource{flex:none;font-size:12px;color:var(--accent);margin-top:4px}
 #closeList{position:absolute;top:2%;right:2%;font-size:25px}
 #tracks{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0;margin:10px 0 0;font-size:clamp(12px,3.8cqw,16px);font-variant-numeric:tabular-nums}
+#backTabs{flex:none;display:flex;gap:6px;margin-top:10px}
+#backTabs button{width:auto;height:28px;padding:0 12px;border-radius:14px;font-size:12px;color:var(--quiet);box-shadow:inset 0 0 0 1px #fff3}
+#backTabs [aria-selected=true]{color:var(--ink);background:var(--accent);box-shadow:none}
+#lyrics{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;margin:10px 0 0;white-space:pre-line;font-size:clamp(12px,3.8cqw,16px);line-height:1.55}
 #tracks li{display:flex;gap:9px;padding:7px 0;border-top:1px solid #fff2;align-items:baseline}
 #tracks span{color:var(--quiet);font-size:.85em;min-width:1.5em}
 #tracks strong{font-weight:500;flex:1;overflow-wrap:anywhere}
@@ -557,7 +561,9 @@ body:has(#library[open]){overflow:hidden}
    <section class="listing" id="listing" inert aria-labelledby="listTitle">
     <h2 id="listTitle">Track list</h2><button id="closeList" aria-label="Flip back">×</button>
     <p id="listSource" role="status"></p>
+    <div id="backTabs" role="tablist" aria-label="Back of the sleeve" hidden><button id="showTracks" role="tab" aria-selected="true" aria-controls="tracks">Tracks</button><button id="showLyrics" role="tab" aria-selected="false" aria-controls="lyrics">Lyrics</button></div>
     <ol id="tracks" tabindex="0" aria-label="Album tracks"></ol>
+    <div id="lyrics" tabindex="0" role="tabpanel" aria-label="Lyrics" hidden></div>
    </section>
   </div>
  </div>
@@ -639,6 +645,7 @@ body:has(#library[open]){overflow:hidden}
    <dt><kbd>S</kbd> <kbd>R</kbd></dt><dd>Shuffle, repeat</dd>
    <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Vinyl, Cassette, CD, Artwork, Cinema</dd>
    <dt><kbd>T</kbd></dt><dd>Album track list</dd>
+   <dt><kbd>L</kbd></dt><dd>Lyrics, when the song has them</dd>
    <dt><kbd>/</kbd></dt><dd>Search library</dd>
    <dt><kbd>P</kbd></dt><dd>Playlists</dd>
    <dt><kbd>F</kbd></dt><dd>Full screen</dd>
@@ -839,7 +846,8 @@ function resultRow(group,item) {
   row.setAttribute('aria-label',(playable?'Play ':'Open ')+row.title);
   if(playable) {
     if(song) row.querySelector('time').textContent=track.duration?clock(track.duration):'';
-    row.onclick=()=>playItem(playlist?'playlist':'track',item);
+    // In an album, play from this song onward in album order.
+    row.onclick=()=>playItem(playlist?'playlist':albumView?'album':'track',item);
   } else if(group==='Albums') row.onclick=()=>loadResults('album='+track.id,item.name);
   else row.onclick=()=>{ artistView=item.name; drawResults(); };
   return row;
@@ -908,7 +916,7 @@ function drawResults() {
   section('Songs',songs);
   if(!artistView) section('Albums',[...albums.values()].sort(order));
   section('Artists',[...artists.values()].sort(order));
-  put('libraryStatus',!term?'Search the Music library on your Mac.':!results.childElementCount?'No matches found.':albumView?albumView[0].album:artistView||'');
+  put('libraryStatus',!term?'Search the Music library on your Mac.':!results.childElementCount?'No matches found.':albumView?albumView[0].album+' · Plays in album order':artistView||'');
 }
 function selectCategory(group) {
   if(albumView) lookup?.abort();
@@ -1043,7 +1051,7 @@ function windTape(fraction) {
   });
 }
 
-let listingRequest;
+let listingRequest, lyricsRequest, backView='tracks';
 function flip(open) {
   $('jacket').classList.toggle('flipped',open);
   $('flip').inert=open;
@@ -1053,11 +1061,45 @@ function flip(open) {
     loadTracks();
   } else {
     listingRequest?.abort();
+    lyricsRequest?.abort();
     $('flip').focus({preventScroll:true});
   }
 }
 $('flip').onclick=()=>flip(true);
 $('closeList').onclick=()=>flip(false);
+// Remember the chosen tab. A song without lyrics shows its tracks instead.
+function showBack(view) {
+  backView=view;
+  const lyrics=view==='lyrics' && !$('backTabs').hidden;
+  $('tracks').hidden=lyrics;
+  $('lyrics').hidden=!lyrics;
+  $('showTracks').setAttribute('aria-selected',String(!lyrics));
+  $('showLyrics').setAttribute('aria-selected',String(lyrics));
+}
+$('showTracks').onclick=()=>showBack('tracks');
+$('showLyrics').onclick=()=>showBack('lyrics');
+function openBack(view) {
+  showBack(view);
+  if($('listing').inert) flip(true);
+}
+async function loadLyrics(t) {
+  lyricsRequest?.abort();
+  const controller=lyricsRequest=new AbortController();
+  $('backTabs').hidden=true;
+  $('lyrics').textContent='';
+  $('lyrics').scrollTop=0;
+  showBack(backView);
+  if(!t?.name) return;
+  try {
+    const response=await request('/lyrics','GET',controller.signal);
+    if(!response.ok) return;
+    const data=await response.json();
+    if(controller.signal.aborted || data.name!==t.name || data.artist!==t.artist || !data.lyrics) return;
+    $('lyrics').textContent=data.lyrics;
+    $('backTabs').hidden=false;
+    showBack(backView);
+  } catch {}
+}
 function showTracks(list,tracks,t) {
   const multi=tracks.some(track=>track.disc>1);
   tracks.forEach((track,i)=>{
@@ -1076,6 +1118,7 @@ async function loadTracks() {
   const controller=listingRequest=new AbortController();
   const t=current.track, list=$('tracks');
   list.replaceChildren();
+  loadLyrics(t);
   put('listTitle',t?.album||'Track list');
   put('listSource',t?.album?'Loading tracks…':'No album information available');
   if(!t?.album) {
@@ -1683,7 +1726,7 @@ const shortcuts={
   ArrowUp:()=>nudge(volume,5), ArrowDown:()=>nudge(volume,-5),
   m:()=>command('mute'), s:()=>command('shuffle'), r:()=>command('repeat'),
   ...Object.fromEntries(decks.map((button,i)=>[i+1,()=>chooseDeck(button.value)])),
-  t:()=>flip(true), '/':()=>$('find').click(), p:()=>$('browse').click(),
+  t:()=>openBack('tracks'), l:()=>openBack('lyrics'), '/':()=>$('find').click(), p:()=>$('browse').click(),
   f:()=>$('expand').hidden || $('expand').click(), '?':help, h:help
 };
 // Chrome marks a clicked button :focus-visible once a key is pressed, so remember clicks.

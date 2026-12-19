@@ -82,9 +82,39 @@ function run(argv) {
   try {
     running = m.running();
   } catch (e) {}
-  if (action === "library" || action === "track/play") {
+  // Music can only continue in order from a playlist, so the remote fills
+  // this one playlist with the album and reuses it every time.
+  var albumQueue = "Player Album";
+  if (action === "library" || action === "track/play" || action === "album/play") {
     if (!running) m.launch();
     var library = m.libraryPlaylists[0].tracks;
+    if (action === "album/play") {
+      var first = library.byId(Number(argv[1])), anchor;
+      try { anchor = first.properties(); } catch (e) {}
+      if (!anchor || !anchor.name) return JSON.stringify({error:"Song no longer available", code:"song_unavailable"});
+      if (!anchor.album) return JSON.stringify({error:"Song has no album", code:"album_unavailable"});
+      // Match the search index: the same album title and album artist.
+      var owner = anchor.albumArtist || anchor.artist;
+      var found = library.whose({album: anchor.album});
+      var ids = found.id(), artists = found.artist(), albumArtists = found.albumArtist(),
+        discs = found.discNumber(), numbers = found.trackNumber();
+      var order = ids.map(function(id, i) {
+        return {id:id, owner:albumArtists[i] || artists[i], disc:discs[i] || 1, number:numbers[i] || 0};
+      }).filter(function(t) { return t.owner === owner; }).sort(function(a, b) {
+        return a.disc - b.disc || a.number - b.number;
+      });
+      var start = order.findIndex(function(t) { return t.id === anchor.id; });
+      if (start < 0) return JSON.stringify({error:"Song no longer available", code:"song_unavailable"});
+      var queues = m.userPlaylists.whose({name: albumQueue, smart: false})();
+      var queue = queues.length ? queues[0] : m.make({new: "userPlaylist", withProperties: {name: albumQueue}});
+      try { m.delete(queue.tracks); } catch (e) {}
+      order.forEach(function(t) { m.duplicate(library.byId(t.id), {to: queue}); });
+      if (queue.tracks.length !== order.length) throw Error("Album queue incomplete");
+      // Shuffle would ignore the album order the listener asked for.
+      m.shuffleEnabled = false;
+      m.play(queue.tracks[start]);
+      return JSON.stringify({id:anchor.id, name:anchor.name, album:anchor.album, tracks:order.length});
+    }
     if (action === "library") {
       // Read columns in bulk instead of sending Apple events for every track.
       var ids = library.id(), names = library.name(), artists = library.artist(),
@@ -110,7 +140,8 @@ function run(argv) {
   if (action === "playlists" || action === "playlist/play") {
     if (!running) m.launch();
     function isPlaylist(p) {
-      return p.class === "userPlaylist" && p.specialKind === "none" && p.visible !== false;
+      return p.class === "userPlaylist" && p.specialKind === "none" && p.visible !== false &&
+        !(p.name === albumQueue && !p.smart);
     }
     if (action === "playlists") {
       // One bulk read, without fetching any tracks or artwork.
@@ -127,6 +158,20 @@ function run(argv) {
     if (!selected.tracks.length) return JSON.stringify({error:"Playlist is empty", code:"playlist_empty"});
     m.play(selected);
     return JSON.stringify({id:details.id, name:details.name});
+  }
+  // Music stores lyrics with local and purchased songs. Streams usually have none.
+  if (action === "lyrics") {
+    var words = {name: null, artist: null, album: null, lyrics: null};
+    if (!running) return JSON.stringify(words);
+    try {
+      var about = m.currentTrack.properties();
+      words.name = about.name || null;
+      words.artist = about.artist || null;
+      words.album = about.album || null;
+      var text = about.lyrics;
+      if (typeof text === "string" && text.trim()) words.lyrics = text.replace(/\r\n?/g, "\n").trim();
+    } catch (e) {}
+    return JSON.stringify(words);
   }
   // Fetch the listing only when the listener turns the sleeve over.
   if (action === "album") {
