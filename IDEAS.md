@@ -8,7 +8,7 @@
 - [x] Browse and start playlists on the Mac.
 - [ ] Set a sleep timer with an optional volume fade.
 - [ ] Select AirPlay speakers and destinations.
-- [ ] Search the Music library and play a result.
+- [x] Search the Music library and play a result.
 
 ## Decks and display
 

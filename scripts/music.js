@@ -82,6 +82,31 @@ function run(argv) {
   try {
     running = m.running();
   } catch (e) {}
+  if (action === "library" || action === "track/play") {
+    if (!running) m.launch();
+    var library = m.libraryPlaylists[0].tracks;
+    if (action === "library") {
+      // Read columns in bulk instead of sending Apple events for every track.
+      var ids = library.id(), names = library.name(), artists = library.artist(),
+        albums = library.album(), albumArtists = library.albumArtist(),
+        durations = library.duration(), discs = library.discNumber(), numbers = library.trackNumber();
+      var check = library.id();
+      if ([names,artists,albums,albumArtists,durations,discs,numbers,check].some(function(c) {
+        return c.length !== ids.length;
+      }) || ids.some(function(id,i) { return check[i] !== id; }))
+        throw Error("Library changed during search");
+      return JSON.stringify({tracks:ids.map(function(id,i) {
+        return {id:id, name:names[i] || "", artist:artists[i] || "", album:albums[i] || "",
+          albumArtist:albumArtists[i] || artists[i] || "", duration:durations[i],
+          disc:discs[i], number:numbers[i]};
+      })});
+    }
+    var item = library.byId(Number(argv[1])), title;
+    try { title = item.name(); } catch (e) {}
+    if (!title) return JSON.stringify({error:"Song no longer available"});
+    m.play(item);
+    return JSON.stringify({id:Number(argv[1]), name:title});
+  }
   if (action === "playlists" || action === "playlist/play") {
     if (!running) m.launch();
     function isPlaylist(p) {

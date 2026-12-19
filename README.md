@@ -16,7 +16,8 @@ phone is in front of me.
 
 **Run it only on a trusted network.** By default the server listens on all IPv4
 interfaces (`0.0.0.0`). Anyone who can reach the port can read track and
-server details, control playback, and change the system volume. You can
+server details, search your Music library, view artwork, control playback,
+and change the system volume. You can
 [require a shared token](#optional-authentication) for live updates, artwork,
 and controls.
 
@@ -99,6 +100,16 @@ on the Mac, or press **Esc** to close the list.
 Opening the browser launches Music if necessary and refreshes the list.
 It includes visible user playlists and Smart Playlists, excluding folders
 and special library views.
+
+### Search the Music library
+
+Choose **Search** beside **Playlists** and type a song, album, or artist.
+The results come from the Mac’s Music library. Search ignores case and
+accents, so “cafe” also finds “Café”.
+
+Select a song to play it immediately. Open an album to see its tracks in
+disc and track order, or choose an artist to browse their albums and songs.
+The mini player at the bottom lets you pause, resume, or skip while browsing.
 
 ### Turntable
 
@@ -264,6 +275,10 @@ commands that change playback or volume.
 | `/artwork` | Get the current cover, or HTTP 404 if unavailable | JPEG, PNG, GIF, or WebP |
 | `/album` | Read the current album’s track list | Album JSON |
 | `/info` | Get server details, Music state, and the current track | JSON |
+| `/search?q=midnight` | Find songs by title, artist, album, or album artist | Tracks JSON |
+| `/search?album=42` | Get the album containing track 42 | Tracks JSON |
+| `/thumbnail?id=42` | Get a track’s cover thumbnail | JPEG or HTTP 404 |
+| `/track/play?id=42` | Play a library track | Selected track ID and name |
 | `/playlists` | List the Mac’s Music playlists | Playlists JSON |
 | `/playlist/play?id=42` | Start a playlist by numeric ID | Selected playlist ID and name |
 | `/play` | Start or resume playback | Playback JSON |
@@ -294,6 +309,19 @@ The result stays between 0 and 100. `/volume/set` requires an integer
 
 All volume endpoints, including `/mute`, return the Mac's current output level and mute status
 after any changes. For example, a response might be `{"volume":42,"muted":false}`.
+
+### Library search
+
+`/search` returns a `tracks` array with `id`, `name`, `artist`, `album`,
+`albumArtist`, `duration` (seconds), `disc`, and `number`. The Mac caches the
+library index for one minute. Use a returned track ID for playback, artwork,
+or album lookup. Album lookup matches both the album title and album artist.
+
+```sh
+curl -G --data-urlencode 'q=midnight' http://127.0.0.1:8888/search
+curl 'http://127.0.0.1:8888/search?album=42'
+curl -X POST 'http://127.0.0.1:8888/track/play?id=42'
+```
 
 ### Playlist commands
 

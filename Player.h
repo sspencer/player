@@ -13,6 +13,8 @@
 @interface Music : NSObject
 - (NSData *)run:(NSString *)action value:(NSInteger)value;
 - (NSDictionary *)query:(NSString *)action value:(NSInteger)value;
+- (NSArray *)search:(NSString *)text album:(NSInteger)album;
+- (NSData *)thumbnail:(NSInteger)track;
 - (NSData *)artwork:(NSString *)query contentType:(NSString **)mime;
 @end
 

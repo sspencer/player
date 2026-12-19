@@ -10,6 +10,10 @@ static const unsigned char artworkScript[] = {
 #embed "scripts/artwork.js"
 };
 
+static const unsigned char thumbnailScript[] = {
+#embed "scripts/thumbnail.js"
+};
+
 static NSString *imageType(NSData *image) {
     if (image.length < 12) return nil;
     const unsigned char *p = image.bytes;
@@ -31,13 +35,19 @@ static uint64_t fingerprint(NSData *data) {
 @implementation Music {
     uint64_t _lastImage;
     NSData *_lastAlbum;
-    NSObject *_controls;
+    NSObject *_controls, *_libraryLock;
+    NSArray *_tracks;
+    NSTimeInterval _expires;
+    NSCache *_thumbnails;
     NSDictionary *_environment;
 }
 
 - (instancetype)init {
     if ((self = [super init])) {
         _controls = [NSObject new];
+        _libraryLock = [NSObject new];
+        _thumbnails = [NSCache new];
+        _thumbnails.totalCostLimit = 8 * 1024 * 1024;
         NSMutableDictionary *env = NSProcessInfo.processInfo.environment.mutableCopy;
         [env removeObjectForKey:@"PLAYER_TOKEN"];
         _environment = env.copy;
@@ -50,6 +60,10 @@ static uint64_t fingerprint(NSData *data) {
     BOOL artwork = [action isEqual:@"artwork"];
     const void *bytes = artwork ? artworkScript : volume ? volumeScript : musicScript;
     NSUInteger size = artwork ? sizeof artworkScript : volume ? sizeof volumeScript : sizeof musicScript;
+    if ([action isEqual:@"thumbnail"]) {
+        bytes = thumbnailScript;
+        size = sizeof thumbnailScript;
+    }
     NSString *script = [[NSString alloc] initWithBytes:bytes length:size encoding:NSUTF8StringEncoding];
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/osascript"];
@@ -66,6 +80,7 @@ static uint64_t fingerprint(NSData *data) {
 
     // Drain the pipe before waiting. A cover can be larger than the pipe buffer.
     NSUInteger limit = artwork ? 12 * 1024 * 1024 : 256 * 1024;
+    if ([action isEqual:@"library"]) limit = 64 * 1024 * 1024;
     NSMutableData *output = [NSMutableData data];
     NSFileHandle *reader = pipe.fileHandleForReading;
     while (output.length <= limit) {
@@ -90,6 +105,57 @@ static uint64_t fingerprint(NSData *data) {
     }
     id json = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     return [json isKindOfClass:NSDictionary.class] ? json : nil;
+}
+
+// Cache only on the Mac. Reuse one library read across successive keystrokes.
+- (NSArray *)libraryTracks {
+    @synchronized (_libraryLock) {
+        if (!_tracks || NSProcessInfo.processInfo.systemUptime >= _expires) {
+            NSData *raw = [self run:@"library" value:0];
+            NSDictionary *index = raw ? [NSJSONSerialization JSONObjectWithData:raw options:0 error:nil] : nil;
+            _tracks = index[@"tracks"];
+            _expires = NSProcessInfo.processInfo.systemUptime + 60;
+        }
+        return _tracks;
+    }
+}
+
+- (NSArray *)search:(NSString *)text album:(NSInteger)album {
+    NSArray *tracks = [self libraryTracks];
+    if (!tracks) return nil;
+    NSDictionary *anchor = nil;
+    if (album) {
+        for (NSDictionary *t in tracks) {
+            if ([t[@"id"] integerValue] == album) { anchor = t; break; }
+        }
+        if (![anchor[@"album"] length]) return @[];
+    }
+    NSArray *fields = @[@"name", @"artist", @"album", @"albumArtist"];
+    NSMutableArray *matches = [NSMutableArray array];
+    for (NSDictionary *t in tracks) {
+        if (album) {
+            if ([t[@"album"] isEqual:anchor[@"album"]] &&
+                [t[@"albumArtist"] isEqual:anchor[@"albumArtist"]]) [matches addObject:t];
+        } else {
+            for (NSString *key in fields) {
+                if ([t[key] rangeOfString:text options:NSCaseInsensitiveSearch|NSDiacriticInsensitiveSearch].location != NSNotFound) {
+                    [matches addObject:t];
+                    break;
+                }
+            }
+        }
+    }
+    return matches;
+}
+
+- (NSData *)thumbnail:(NSInteger)track {
+    NSData *image = [_thumbnails objectForKey:@(track)];
+    if (!image) {
+        image = [self run:@"thumbnail" value:track];
+        if (![imageType(image) isEqual:@"image/jpeg"]) return nil;
+        [_thumbnails setObject:image forKey:@(track) cost:image.length];
+    }
+    return image;
 }
 
 - (NSData *)artwork:(NSString *)query contentType:(NSString **)mime {

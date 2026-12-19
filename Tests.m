@@ -20,6 +20,15 @@ static NSData *bytes(NSString *s) {
     if (_fail) return nil;
     if ([action isEqual:@"playlist/play"] && value == 99)
         return bytes(@"{\"error\":\"Playlist is empty\"}");
+    if ([action isEqual:@"library"]) {
+        NSArray *tracks = @[
+            @{@"id":@41, @"name":@"Dawn", @"artist":@"Guest", @"album":@"Café & Tea", @"albumArtist":@"Band"},
+            @{@"id":@42, @"name":@"Night", @"artist":@"Band", @"album":@"Café & Tea", @"albumArtist":@"Band"},
+            @{@"id":@43, @"name":@"Noon", @"artist":@"Solo", @"album":@"Café & Tea", @"albumArtist":@"Solo"}
+        ];
+        return [NSJSONSerialization dataWithJSONObject:@{@"tracks":tracks} options:0 error:nil];
+    }
+    if ([action isEqual:@"thumbnail"]) return nil;
     if ([action isEqual:@"artwork"]) return bytes(_cover);
     return [NSJSONSerialization dataWithJSONObject:@{@"action":action, @"value":@(value)}
                                            options:0 error:nil];
@@ -121,7 +130,7 @@ static void testAuth(void) {
         assert([response containsString:@"401 Unauthorized"] && [response containsString:@"WWW-Authenticate: Bearer"]);
         assert(![response containsString:@"Secret"]);
     }
-    for (NSString *target in @[@"/events", @"/album", @"/playlists", @"/playlist/play?id=42", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5"])
+    for (NSString *target in @[@"/events", @"/search?q=abc", @"/thumbnail?id=1", @"/track/play?id=1", @"/album", @"/playlists", @"/playlist/play?id=42", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5"])
         assert([get(s, target) containsString:@"401 Unauthorized"]);
     assert([exchange(s, @"GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\n") containsString:@"400 Bad Request"]);
     assert([exchange(s, @"GET /play HTTP/1.1\r\nSec-Fetch-Site: same-site\r\n\r\n") containsString:@"403 Forbidden"]);
@@ -136,10 +145,11 @@ static void testCommands(void) {
     FakeMusic *music = [FakeMusic new];
     Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
     NSDictionary *info = body(get(s, @"/info"))[@"server"];
-    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 21);
+    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 24);
     for (NSString *path in info[@"endpoints"]) {
-        if ([path isEqual:@"/events"] || [path isEqual:@"/artwork"]) continue;
-        NSString *query = [path isEqual:@"/playlist/play"] ? @"?id=42" :
+        if ([path isEqual:@"/events"] || [path isEqual:@"/artwork"] ||
+            [path isEqual:@"/search"] || [path isEqual:@"/thumbnail"]) continue;
+        NSString *query = ([path isEqual:@"/playlist/play"] || [path isEqual:@"/track/play"]) ? @"?id=42" :
                           [path isEqual:@"/seek"] ? @"?position=42" :
                           [path isEqual:@"/volume/set"] ? @"?amount=42" : @"";
         NSDictionary *result = body(get(s, [path stringByAppendingString:query]));
@@ -152,11 +162,24 @@ static void testCommands(void) {
     NSDictionary *start = body(exchange(s, @"POST /playlist/play?id=51305 HTTP/1.1\r\n\r\n"));
     assert([start[@"action"] isEqual:@"playlist/play"] && [start[@"value"] isEqual:@51305]);
     assert([get(s, @"/playlist/play?id=99") containsString:@"400 Bad Request"]);
+    NSDictionary *song = body(exchange(s, @"POST /track/play?id=42 HTTP/1.1\r\n\r\n"));
+    assert([song[@"action"] isEqual:@"track/play"] && [song[@"value"] isEqual:@42]);
+    assert([get(s, @"/thumbnail?id=42") containsString:@"404 Not Found"]);
     NSUInteger calls = music.calls;
+    assert([body(get(s, @"/search?q=cafe+%26+tea"))[@"tracks"] count] == 3);
+    assert([body(get(s, @"/search?q=BAND"))[@"tracks"] count] == 2);
+    assert([body(get(s, @"/search?q=guest"))[@"tracks"] count] == 1);
+    assert([body(get(s, @"/search?q=night"))[@"tracks"][0][@"id"] isEqual:@42]);
+    assert([body(get(s, @"/search?album=42"))[@"tracks"] count] == 2);
+    assert([body(get(s, @"/search?album=99"))[@"tracks"] count] == 0);
+    calls++;
+    assert(music.calls == calls);
     for (NSString *bad in @[@"/volume/set", @"/volume/up?amount=0", @"/volume/down?amount=101",
         @"/volume/set?amount=1&amount=2", @"/volume/up?amount=", @"/volume/set?amount=1.2",
         @"/playlist/play", @"/playlist/play?id=0", @"/playlist/play?id=-1", @"/playlist/play?id=1&id=2",
         @"/playlist/play?id=2147483648", @"/playlist/play?id=song",
+        @"/search", @"/search?q=%20", @"/search?q=a&q=b", @"/search?q=%ZZ", @"/search?album=0",
+        @"/track/play?id=-1", @"/thumbnail?id=1&id=2",
         @"/seek", @"/seek?position=-1", @"/seek?position=123456789"])
         assert([get(s, bad) containsString:@"400 Bad Request"]);
     assert([get(s, @"/missing") containsString:@"404 Not Found"]);
