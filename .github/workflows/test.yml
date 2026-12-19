@@ -1,0 +1,61 @@
+# Build and test the server on macOS and the terminal client on Linux.
+# The server tests use stand-ins for Music, so they run on a hosted runner
+# without Music or Automation permission.
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server (Objective-C)
+    # The server needs Apple Clang with C23 #embed and macOS 15 or later.
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Show toolchain
+        run: |
+          sw_vers
+          clang --version
+      - name: Build
+        run: make
+      - name: Unit tests
+        run: make test
+      - name: Install mkcert
+        run: brew install mkcert
+      - name: HTTPS integration test
+        run: make test-https
+
+  terminal:
+    name: Terminal client (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: terminal
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: terminal/go.mod
+          cache-dependency-path: terminal/go.sum
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...

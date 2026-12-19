@@ -1,5 +1,7 @@
 # player
 
+[![Tests](https://github.com/sspencer/player/actions/workflows/test.yml/badge.svg)](https://github.com/sspencer/player/actions/workflows/test.yml)
+
 `player` is a small web remote and HTTP API for the macOS Music app. Open it
 on a phone or computer to see what's playing, skip tracks, or adjust the
 Mac's system volume. Audio plays through the Mac's selected output.
@@ -587,6 +589,11 @@ volume unchanged. The worker tests run a small script that never contacts
 Music. With mkcert installed, `make test-https` also checks a live
 loopback server with a disposable certificate and reads the event stream.
 Run `make clean` to remove the compiled binaries.
+
+[GitHub Actions](.github/workflows/test.yml) runs `make`, `make test`, and
+`make test-https` on a macOS runner for every push to `master` and every pull
+request. It also checks the terminal client with `gofmt`, `go vet`, and
+`go test -race` on Linux.
 
 ## Why Objective-C?
 

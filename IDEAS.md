@@ -40,7 +40,7 @@ Numbers stay fixed so ideas can be referenced by number.
 
 ## Project health
 
-- [ ] **15.** Run `make test` and `go test ./...` in GitHub Actions on a macOS runner.
+- [x] **15.** Run `make test` and `go test ./...` in GitHub Actions on a macOS runner.
 
 ## Archived
 
