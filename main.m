@@ -14,6 +14,13 @@ int main(void) {
         }
         signal(SIGPIPE, SIG_IGN);
         Server *server = [[Server alloc] initWithSettings:settings music:[Music new]];
-        return [server serve];
+        // Music announces track and playback changes with a distributed
+        // notification, which only arrives on the main run loop. Receiving
+        // it needs no Automation permission. Serve on another thread.
+        [server observe:@"com.apple.Music.playerInfo"];
+        [NSThread detachNewThreadWithBlock:^{ exit([server serve]); }];
+        [NSRunLoop.mainRunLoop addPort:NSMachPort.port forMode:NSDefaultRunLoopMode];
+        [NSRunLoop.mainRunLoop run];
+        return 1;
     }
 }

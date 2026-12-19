@@ -229,11 +229,30 @@ static BOOL remotePeer(NSString *peer) {
     if (_timer) dispatch_source_cancel(_timer);
 }
 
-- (void)refresh {
+// Music's notifications cover track and play state changes. The slower poll
+// catches the rest, such as system volume, shuffle, and seeking in Music.
+// Clients advance the position between snapshots on their own.
+- (void)refreshAfter:(int64_t)delay {
     @synchronized (_streams) {
         if (_timer && _streams.count)
-            dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, 2*NSEC_PER_SEC, 50*NSEC_PER_MSEC);
+            dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, delay),
+                                      5*NSEC_PER_SEC, 50*NSEC_PER_MSEC);
     }
+}
+
+- (void)refresh {
+    [self refreshAfter:0];
+}
+
+// Music can post several notifications for one change. Coalesce them.
+- (void)musicChanged {
+    [self refreshAfter:150*NSEC_PER_MSEC];
+}
+
+- (void)observe:(NSString *)name {
+    __weak Server *weakSelf = self;
+    [NSDistributedNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
+        usingBlock:^(NSNotification *note) { (void)note; [weakSelf musicChanged]; }];
 }
 
 - (int)subscribe:(Connection *)client peer:(NSString *)peer {

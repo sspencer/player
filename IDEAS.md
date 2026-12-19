@@ -4,10 +4,10 @@ Numbers stay fixed so ideas can be referenced by number.
 
 ## Performance
 
-- [ ] **1.** Push live updates from Music's `com.apple.Music.playerInfo` distributed
+- [x] **1.** Push live updates from Music's `com.apple.Music.playerInfo` distributed
   notification instead of polling `/events` every two seconds. Poll or
   interpolate only the playback position.
-- [ ] **2.** Run scripts in-process with `OSAScript` or Scripting Bridge, or keep one
+- [x] **2.** Run scripts in-process with `OSAScript` or Scripting Bridge, or keep one
   `osascript` worker alive, instead of launching a process per request.
 - [ ] **3.** Let browsers cache artwork and thumbnails with an `ETag` and a private
   cache policy instead of `Cache-Control: no-store`.

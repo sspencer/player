@@ -257,6 +257,66 @@ static void testEvents(void) {
     assert(music.calls == 2);
 }
 
+// The handler counts calls in its own scope, which shows whether a request
+// reused a worker. It never touches Music or the system volume.
+static void testScripts(void) {
+    NSString *echo = @"var calls = 0;\n"
+        "function run(argv) {\n"
+        "  calls++;\n"
+        "  if (argv[0] === 'fail') throw Error('fail');\n"
+        "  if (argv[0] === 'big') return 'x'.repeat(Number(argv[1]));\n"
+        "  if (argv[0] === 'wait') delay(1);\n"
+        "  return JSON.stringify({action: argv[0], value: Number(argv[1]), calls: calls, text: '♪'});\n"
+        "}";
+    ScriptPool *pool = [[ScriptPool alloc] initWithHandlers:@{@"echo":echo}
+        environment:NSProcessInfo.processInfo.environment size:1 uses:4];
+    NSDictionary *(^call)(NSString *, NSInteger) = ^NSDictionary *(NSString *action, NSInteger value) {
+        NSData *data = [pool call:@"echo" action:action value:value limit:1024];
+        return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    };
+    NSDictionary *first = call(@"now", 7);
+    assert([first[@"action"] isEqual:@"now"] && [first[@"value"] isEqual:@7] && [first[@"text"] isEqual:@"♪"]);
+    assert([call(@"next", 0)[@"calls"] isEqual:@2]);
+    assert(!call(@"fail", 0));
+    assert(![pool call:@"missing" action:@"now" value:0 limit:1024]);
+    // The fourth request retired the worker.
+    assert([call(@"now", 0)[@"calls"] isEqual:@1]);
+    // An oversized reply stops the worker instead of buffering it.
+    assert(![pool call:@"echo" action:@"big" value:2048 limit:1024]);
+    assert([call(@"now", 0)[@"calls"] isEqual:@1]);
+    // A busy pool answers from a temporary worker.
+    __block NSDictionary *slow = nil;
+    dispatch_group_t group = dispatch_group_create();
+    dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ slow = call(@"wait", 0); });
+    usleep(300000);
+    assert([call(@"now", 0)[@"calls"] isEqual:@1]);
+    dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+    assert([slow[@"calls"] isEqual:@2]);
+}
+
+@interface WatchedServer : Server
+@property(nonatomic) NSUInteger changes;
+@end
+
+@implementation WatchedServer
+- (void)musicChanged {
+    self.changes++;
+}
+@end
+
+// Use a private name so other listeners never see a fake Music change.
+static void testNotifications(void) {
+    WatchedServer *s = [[WatchedServer alloc] initWithSettings:parse(@[], @{}) music:[FakeMusic new]];
+    NSString *name = [@"player.test." stringByAppendingString:NSUUID.UUID.UUIDString];
+    [s observe:name];
+    [NSDistributedNotificationCenter.defaultCenter postNotificationName:name object:nil
+                                                               userInfo:nil deliverImmediately:YES];
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (!s.changes && end.timeIntervalSinceNow > 0)
+        [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    assert(s.changes == 1);
+}
+
 int main(void) {
     @autoreleasepool {
         signal(SIGPIPE, SIG_IGN);
@@ -265,7 +325,9 @@ int main(void) {
         testCommands();
         testCovers();
         testEvents();
-        puts("All five test groups passed.");
+        testScripts();
+        testNotifications();
+        puts("All seven test groups passed.");
     }
     return 0;
 }

@@ -1,10 +1,14 @@
 #import "Player.h"
+#import <poll.h>
 
+static const unsigned char workerScript[] = {
+#embed "scripts/worker.js"
+};
 static const unsigned char musicScript[] = {
 #embed "scripts/music.js"
 };
 static const unsigned char volumeScript[] = {
-#embed "scripts/volume.applescript"
+#embed "scripts/volume.js"
 };
 static const unsigned char artworkScript[] = {
 #embed "scripts/artwork.js"
@@ -24,6 +28,164 @@ static NSString *imageType(NSData *image) {
     return nil;
 }
 
+static NSString *text(const unsigned char *bytes, NSUInteger size) {
+    return [[NSString alloc] initWithBytes:bytes length:size encoding:NSUTF8StringEncoding];
+}
+
+// One osascript process that answers requests over pipes until it is retired.
+@interface Worker : NSObject
+@property(nonatomic, readonly) BOOL alive;
+@property(nonatomic, readonly) NSUInteger uses;
+@end
+
+@implementation Worker {
+    NSTask *_task;
+    NSFileHandle *_input, *_output;
+    NSMutableData *_buffer;
+}
+
+- (instancetype)initWithScript:(NSString *)script environment:(NSDictionary *)environment {
+    if (!(self = [super init])) return nil;
+    _task = [NSTask new];
+    _task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/osascript"];
+    _task.arguments = @[@"-l", @"JavaScript", @"-e", script];
+    _task.environment = environment;
+    NSPipe *input = [NSPipe pipe], *output = [NSPipe pipe];
+    _task.standardInput = input;
+    _task.standardOutput = output;
+    NSError *error = nil;
+    if (![_task launchAndReturnError:&error]) {
+        NSLog(@"osascript: %@", error.localizedDescription);
+        return nil;
+    }
+    _input = input.fileHandleForWriting;
+    _output = output.fileHandleForReading;
+    _buffer = [NSMutableData data];
+    _alive = YES;
+    return self;
+}
+
+- (void)dealloc {
+    [self stop];
+}
+
+// Closing the input lets the script exit. Terminate it too in case it is stuck.
+- (void)stop {
+    if (!_alive) return;
+    _alive = NO;
+    [_input closeAndReturnError:nil];
+    if (_task.running) [_task terminate];
+}
+
+- (BOOL)fill:(NSDate *)deadline {
+    int ms = (int)(deadline.timeIntervalSinceNow * 1000);
+    if (ms <= 0) return NO;
+    struct pollfd ready = {.fd = _output.fileDescriptor, .events = POLLIN};
+    int n = poll(&ready, 1, ms);
+    if (n < 0 && errno == EINTR) return YES;
+    if (n <= 0) return NO;
+    NSUInteger used = _buffer.length;
+    _buffer.length = used + 65536;
+    ssize_t got = read(_output.fileDescriptor, (char *)_buffer.mutableBytes + used, 65536);
+    _buffer.length = used + (got > 0 ? got : 0);
+    return got > 0 || (got < 0 && errno == EINTR);
+}
+
+- (NSData *)fail {
+    [self stop];
+    return nil;
+}
+
+// Returns nil when the script throws. A broken or slow worker is stopped.
+- (NSData *)call:(NSString *)request limit:(NSUInteger)limit {
+    if (!_alive) return nil;
+    _uses++;
+    NSData *line = [request dataUsingEncoding:NSUTF8StringEncoding];
+    const char *bytes = line.bytes;
+    for (NSUInteger left = line.length; left;) {
+        ssize_t n = write(_input.fileDescriptor, bytes + line.length - left, left);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return [self fail];
+        left -= n;
+    }
+    // Apple Events to a busy Music time out after two minutes.
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:150];
+    NSData *newline = [@"\n" dataUsingEncoding:NSUTF8StringEncoding];
+    NSRange end;
+    while ((end = [_buffer rangeOfData:newline options:0 range:NSMakeRange(0, _buffer.length)]).location == NSNotFound)
+        if (_buffer.length > 32 || ![self fill:deadline]) return [self fail];
+    NSString *header = [[NSString alloc] initWithBytes:_buffer.bytes length:end.location
+                                              encoding:NSASCIIStringEncoding];
+    if ([header isEqual:@"error 0"]) {
+        [_buffer replaceBytesInRange:NSMakeRange(0, NSMaxRange(end)) withBytes:NULL length:0];
+        return nil;
+    }
+    if (![header hasPrefix:@"ok "]) return [self fail];
+    NSString *digits = [header substringFromIndex:3];
+    if (!digits.length || digits.length > 10 ||
+        strspn(digits.UTF8String, "0123456789") != digits.length) return [self fail];
+    NSUInteger length = (NSUInteger)digits.longLongValue;
+    if (length > limit) return [self fail];
+    while (_buffer.length < NSMaxRange(end) + length)
+        if (![self fill:deadline]) return [self fail];
+    NSData *reply = [_buffer subdataWithRange:NSMakeRange(NSMaxRange(end), length)];
+    [_buffer replaceBytesInRange:NSMakeRange(0, NSMaxRange(end) + length) withBytes:NULL length:0];
+    return reply;
+}
+@end
+
+@implementation ScriptPool {
+    NSString *_script;
+    NSDictionary *_environment;
+    NSUInteger _size, _uses, _count;
+    NSMutableArray<Worker *> *_idle;
+}
+
+- (instancetype)initWithHandlers:(NSDictionary<NSString *, NSString *> *)handlers
+                     environment:(NSDictionary *)environment size:(NSUInteger)size uses:(NSUInteger)uses {
+    if ((self = [super init])) {
+        // Each handler keeps its own scope, so every script can define run().
+        NSMutableString *script = [@"var handlers = {};\n" mutableCopy];
+        for (NSString *name in handlers)
+            [script appendFormat:@"handlers[\"%@\"] = (function () {\n%@\nreturn run;\n})();\n", name, handlers[name]];
+        [script appendString:text(workerScript, sizeof workerScript)];
+        _script = script;
+        _environment = environment;
+        _size = size;
+        _uses = uses;
+        _idle = [NSMutableArray array];
+    }
+    return self;
+}
+
+// Reuse an idle worker or start one. When all pooled workers are busy, a
+// temporary worker answers this request alone, so a slow album lookup never
+// holds up a skip.
+- (NSData *)call:(NSString *)handler action:(NSString *)action value:(NSInteger)value limit:(NSUInteger)limit {
+    Worker *worker = nil;
+    BOOL pooled = NO;
+    @synchronized (self) {
+        worker = _idle.lastObject;
+        if (worker) [_idle removeLastObject];
+        if (worker || _count < _size) pooled = YES;
+        if (pooled && !worker) _count++;
+    }
+    if (!worker) worker = [[Worker alloc] initWithScript:_script environment:_environment];
+    NSString *request = [NSString stringWithFormat:@"%@\t%@\t%ld\n", handler, action, (long)value];
+    NSData *reply = [worker call:request limit:limit];
+    @synchronized (self) {
+        // Retire workers periodically. JavaScriptCore memory grows slowly.
+        if (pooled && worker.alive && worker.uses < _uses) {
+            [_idle addObject:worker];
+        } else {
+            if (pooled) _count--;
+            [worker stop];
+        }
+    }
+    return reply;
+}
+@end
+
 static uint64_t fingerprint(NSData *data) {
     const uint8_t *bytes = data.bytes;
     uint64_t hash = UINT64_C(14695981039346656037);
@@ -40,6 +202,7 @@ static uint64_t fingerprint(NSData *data) {
     NSTimeInterval _expires;
     NSCache *_thumbnails;
     NSDictionary *_environment;
+    ScriptPool *_scripts;
 }
 
 - (instancetype)init {
@@ -51,24 +214,27 @@ static uint64_t fingerprint(NSData *data) {
         NSMutableDictionary *env = NSProcessInfo.processInfo.environment.mutableCopy;
         [env removeObjectsForKeys:@[@"PLAYER_TOKEN", @"PLAYER_TLS_PASSWORD"]];
         _environment = env.copy;
+        _scripts = [[ScriptPool alloc] initWithHandlers:@{
+            @"music":text(musicScript, sizeof musicScript),
+            @"volume":text(volumeScript, sizeof volumeScript)}
+            environment:_environment size:4 uses:200];
     }
     return self;
 }
 
 - (NSData *)run:(NSString *)action value:(NSInteger)value {
-    BOOL volume = [action hasPrefix:@"volume"] || [action isEqual:@"mute"];
     BOOL artwork = [action isEqual:@"artwork"];
-    const void *bytes = artwork ? artworkScript : volume ? volumeScript : musicScript;
-    NSUInteger size = artwork ? sizeof artworkScript : volume ? sizeof volumeScript : sizeof musicScript;
-    if ([action isEqual:@"thumbnail"]) {
-        bytes = thumbnailScript;
-        size = sizeof thumbnailScript;
+    if (!artwork && ![action isEqual:@"thumbnail"]) {
+        BOOL volume = [action hasPrefix:@"volume"] || [action isEqual:@"mute"];
+        NSUInteger limit = [action isEqual:@"library"] ? 64 * 1024 * 1024 : 256 * 1024;
+        return [_scripts call:volume ? @"volume" : @"music" action:action value:value limit:limit];
     }
-    NSString *script = [[NSString alloc] initWithBytes:bytes length:size encoding:NSUTF8StringEncoding];
+    // Covers are binary, so each one runs in its own process.
+    NSString *script = artwork ? text(artworkScript, sizeof artworkScript)
+                               : text(thumbnailScript, sizeof thumbnailScript);
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/osascript"];
-    task.arguments = @[@"-l", volume ? @"AppleScript" : @"JavaScript", @"-e", script,
-                       @"--", action, @(value).stringValue];
+    task.arguments = @[@"-l", @"JavaScript", @"-e", script, @"--", action, @(value).stringValue];
     task.environment = _environment;
     NSPipe *pipe = [NSPipe pipe];
     task.standardOutput = pipe;
@@ -80,7 +246,6 @@ static uint64_t fingerprint(NSData *data) {
 
     // Drain the pipe before waiting. A cover can be larger than the pipe buffer.
     NSUInteger limit = artwork ? 12 * 1024 * 1024 : 256 * 1024;
-    if ([action isEqual:@"library"]) limit = 64 * 1024 * 1024;
     NSMutableData *output = [NSMutableData data];
     NSFileHandle *reader = pipe.fileHandleForReading;
     while (output.length <= limit) {

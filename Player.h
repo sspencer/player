@@ -12,6 +12,15 @@
                 error:(NSString **)error;
 @end
 
+// Long-lived osascript processes. Each handler's source defines run(argv).
+// Workers retire after `uses` requests. Requests beyond `size` concurrent
+// calls get a temporary worker.
+@interface ScriptPool : NSObject
+- (instancetype)initWithHandlers:(NSDictionary<NSString *, NSString *> *)handlers
+                     environment:(NSDictionary *)environment size:(NSUInteger)size uses:(NSUInteger)uses;
+- (NSData *)call:(NSString *)handler action:(NSString *)action value:(NSInteger)value limit:(NSUInteger)limit;
+@end
+
 @interface Music : NSObject
 - (NSData *)run:(NSString *)action value:(NSInteger)value;
 - (NSDictionary *)query:(NSString *)action value:(NSInteger)value;
@@ -25,6 +34,10 @@
 - (int)serve;
 - (void)handle:(int)fd peer:(NSString *)peer;
 - (void)publish;
+// Push an update when a distributed notification arrives. Notifications are
+// delivered on the main thread, which must run its run loop.
+- (void)observe:(NSString *)name;
+- (void)musicChanged;
 @end
 
 // A socket borrowed for one request or a Network.framework TLS connection.

@@ -433,8 +433,12 @@ curl -X POST 'http://127.0.0.1:8888/playlist/play?id=42'
 `/events` sends a JSON snapshot in each server-sent event. The snapshot
 includes the playback fields below, the track ID, shuffle and repeat modes,
 and system volume and mute status when available. Up to 16 streams share
-one check of Music about every two seconds. Commands trigger an earlier
-update. The server stops checking once all listeners disconnect.
+each snapshot. Music announces track and playback changes with a system
+notification, and the server sends a snapshot as soon as one arrives.
+Commands also trigger an immediate update. A check every five seconds
+catches other changes, such as system volume, shuffle, or seeking in Music.
+Clients advance the position between snapshots. The server stops checking
+once all listeners disconnect.
 
 ```sh
 curl -N http://127.0.0.1:8888/events
@@ -506,14 +510,27 @@ The Makefile compiles the Objective-C sources with automatic reference
 counting and links Foundation, Network, and Security.
 `Connection.m` handles socket I/O and native TLS. `Settings.m` resolves startup options.
 `Server.m` handles HTTP requests and uses one dispatch timer to publish
-snapshots to all event streams. `Music.m` runs the scripts using `NSTask`
-and checks artwork against the requested track. Playback and volume changes
-are serialized separately from artwork downloads.
+snapshots to all event streams. `main.m` keeps the main run loop free for
+Music's change notifications and serves requests on another thread.
+
+`Music.m` keeps up to four `osascript` processes running
+[`scripts/worker.js`](scripts/worker.js), which answers requests from
+`music.js` and `volume.js` over pipes. Reusing a process saves the startup
+time of a new interpreter on every request. A worker retires after 200
+requests, and a temporary worker handles a request when all four are busy,
+so a slow album lookup never holds up a skip. Covers are binary, so
+`artwork.js` and `thumbnail.js` still run in their own processes. Because
+Apple Events still come from `osascript`, rebuilding never asks again for
+permission to control Music. `Music.m` also checks artwork against the
+requested track. Playback and volume changes are serialized separately
+from artwork downloads.
 
 Run `make test` to check configuration, authentication, HTTP routing, SSE,
-seeking, and volume handling. Rebuild with `make` after editing the page, scripts, or assets in `web/`.
+seeking, volume handling, the worker pool, and change notifications.
+Rebuild with `make` after editing the page, scripts, or assets in `web/`.
 The tests use stand-ins for macOS automation, so they leave playback and
-volume unchanged. With mkcert installed, `make test-https` also checks a live
+volume unchanged. The worker tests run a small script that never contacts
+Music. With mkcert installed, `make test-https` also checks a live
 loopback server with a disposable certificate and reads the event stream.
 Run `make clean` to remove the compiled binaries.
 

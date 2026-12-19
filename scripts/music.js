@@ -6,8 +6,8 @@ function nextUp(m, song, playback) {
     return name ? {name:name, artist:artist || null, source:source} : null;
   }
   if (playback.repeat === "one") return entry(song.name, song.artist, "repeat");
+  // The worker imports AppKit once at startup.
   try {
-    ObjC.import("AppKit");
     $.NSBundle.bundleWithPath("/System/Library/PrivateFrameworks/MediaRemote.framework").load;
     var items = $.NSClassFromString("MRNowPlayingRequest").localPlaybackQueue.contentItems;
     if (items.count >= 2) {
@@ -153,7 +153,6 @@ function run(argv) {
     }
     if (song.class === "urlTrack" || listing.tracks.length < (song.trackCount || 0)) {
       try {
-        ObjC.import("AppKit");
         $.NSBundle.bundleWithPath("/System/Library/PrivateFrameworks/MediaRemote.framework").load;
         var info = $.NSClassFromString("MRNowPlayingRequest").localNowPlayingItem.nowPlayingInfo;
         function get(key) {
