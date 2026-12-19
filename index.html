@@ -80,20 +80,6 @@ main{display:grid;grid-template-columns:47% 41%;justify-content:space-between;al
 #refresh svg{width:16px;height:16px}
 #browse{width:auto;height:34px;display:flex;gap:7px;padding:0 12px;font-size:13px;font-weight:600;border:1px solid #ffffff36;border-radius:20px;letter-spacing:normal;color:#fffaf7}
 #browse svg{width:18px;height:18px;stroke:var(--accent)}
-#playlists{width:min(460px,94vw);padding:22px;background:#211d22}
-#playlists[open]{display:flex;flex-direction:column;height:min(590px,85dvh)}
-#playlists header{position:static;padding:0}
-#playlists h2{font-size:22px}
-#playlists button{background:none;color:inherit;margin:0}
-#playlists button:hover{background:#ffffff10}
-#closePlaylists{width:36px;height:36px;padding:0;font-size:24px}
-#playlistSearch{flex:none;margin-top:12px}
-#playlistStatus{font-size:13px;margin:12px 0}
-#playlistRows{overflow:auto;overscroll-behavior:contain}
-#playlistRows button{display:flex;align-items:center;gap:14px;text-align:left;padding:13px 10px;outline-offset:-2px}
-#playlistRows svg{color:var(--accent);width:19px;height:19px}
-#playlistRows span{font-weight:600;overflow-wrap:anywhere}
-#playlistRows small{margin-left:auto;text-align:right;color:var(--quiet);white-space:nowrap}
 .meter{height:16px;display:flex;gap:3px;align-items:center}
 .meter i{background:currentColor;border-radius:4px;width:3px;height:100%;transform:scaleY(.38)}
 .meter i:nth-child(2){transform:scaleY(.9);animation-delay:-.3s!important}
@@ -347,6 +333,7 @@ body:has(#library[open]){overflow:hidden}
 .hit .start svg{width:16px;height:16px}
 #library .hit:is(:hover,:focus-visible){background:#ffffff0e}
 .hit:is(:hover,:focus-visible) .start{background:var(--accent);color:#211822}
+.hit .listIcon{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:7px;background:#ffffff0e;color:var(--accent)}
 .hit.artist img{border-radius:50%}
 .hit>svg{width:18px;margin-left:auto;color:#fff9}
 .mini{padding:10px 14px;border-radius:17px;background:#ffffff0e;box-shadow:inset 0 0 0 1px #fff1}
@@ -367,7 +354,7 @@ body:has(#library[open]){overflow:hidden}
  #library .tabs button{padding:7px 11px;font-size:13px}
  .query{margin:16px 1px}
  #library .hit,.mini{gap:9px}
- .hit img{width:44px;height:44px}
+ .hit img,.hit .listIcon{width:44px;height:44px}
  .hit small{font-size:12px}
  .hit strong{font-size:15px}
 }
@@ -588,7 +575,7 @@ body:has(#library[open]){overflow:hidden}
      </div>
     </div>
     <button id="find" aria-label="Search library" aria-haspopup="dialog" aria-controls="library"><svg viewBox="0 0 24 24"><use href="#glass"/></svg><span>Search</span></button>
-    <button id="browse" aria-label="Playlists" aria-haspopup="dialog" aria-controls="playlists"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h8"/><path class="solid" d="m16 10 7 5-7 5z"/></svg><span>Playlists</span></button>
+    <button id="browse" aria-label="Playlists" aria-haspopup="dialog" aria-controls="library"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="playlistIcon"><path d="M3 5h18M3 12h10M3 19h8"/><path class="solid" d="m16 10 7 5-7 5z"/></g></svg><span>Playlists</span></button>
    </div>
    <div aria-live="polite" aria-atomic="true">
     <h1 id="title">Player</h1>
@@ -620,7 +607,7 @@ body:has(#library[open]){overflow:hidden}
 </main>
 <div id="notice" role="status" hidden></div>
 <dialog id="library" aria-labelledby="libraryTitle">
- <div class="top"><h2 id="libraryTitle">Search library</h2><button id="closeLibrary" aria-label="Close search">×</button></div>
+ <div class="top"><h2 id="libraryTitle">Search library</h2><button id="closeLibrary" aria-label="Close panel">×</button></div>
  <label class="query"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#glass"/></svg>
   <input type="search" id="query" maxlength="200" placeholder="Songs, albums, and artists" aria-label="Search library" autocomplete="off" autofocus>
  </label>
@@ -637,12 +624,6 @@ body:has(#library[open]){overflow:hidden}
   <button id="miniToggle" aria-label="Play"><svg class="solid" viewBox="0 0 24 24"><use href="#play"/></svg></button>
   <button id="miniNext" aria-label="Next track"><svg class="solid" viewBox="0 0 24 24"><use href="#skip"/></svg></button>
  </div>
-</dialog>
-<dialog id="playlists" aria-labelledby="playlistsTitle">
- <header><h2 id="playlistsTitle">Playlists</h2><button id="closePlaylists" aria-label="Close playlists">×</button></header>
- <input type="search" id="playlistSearch" placeholder="Search playlists" aria-label="Search playlists" autocomplete="off" autofocus>
- <p id="playlistStatus" role="status"></p>
- <div id="playlistRows"></div>
 </dialog>
 <dialog id="looks" aria-labelledby="looksTitle">
  <form method="dialog"><h2 id="looksTitle">Deck finishes</h2><div id="choices"></div><button>Done</button></form>
@@ -769,83 +750,10 @@ $('finish').onclick=()=>{
   $('looks').showModal();
 };
 
-const playlists=$('playlists'), search=$('playlistSearch'), rows=$('playlistRows');
-let playlistRequest;
-function filterPlaylists() {
-  const query=search.value.trim().toLocaleLowerCase();
-  let count=0;
-  for(const row of rows.children) {
-    row.hidden=!row.name.toLocaleLowerCase().includes(query);
-    if(!row.hidden) count++;
-  }
-  rows.scrollTop=0;
-  put('playlistStatus',count ? count+(count===1?' playlist':' playlists')+' · Select to play on the Mac'
-    : rows.childElementCount?'No matching playlists':'No playlists in Music');
-}
-function playlistRow(list) {
-  const row=document.createElement('button'), name=document.createElement('span'), info=document.createElement('small');
-  row.name=name.textContent=list.name;
-  row.setAttribute('aria-label','Play '+list.name);
-  row.innerHTML='<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><use href="#play"/></svg>';
-  const minutes=Math.ceil(list.duration/60);
-  const duration=minutes>=60?Math.floor(minutes/60)+'h '+minutes%60+'m':minutes+' min';
-  info.textContent=[list.smart?'Smart':'',minutes>0?duration:''].filter(Boolean).join(' · ');
-  row.append(name,info);
-  row.onclick=()=>startPlaylist(list);
-  return row;
-}
-$('closePlaylists').onclick=()=>playlists.close();
-playlists.onclose=()=>playlistRequest?.abort();
-search.oninput=filterPlaylists;
-$('browse').onclick=async()=>{
-  const controller=playlistRequest=new AbortController();
-  rows.replaceChildren();
-  search.value='';
-  search.disabled=true;
-  put('playlistStatus','Loading playlists…');
-  playlists.showModal();
-  try {
-    const response=await request('/playlists','GET',controller.signal);
-    if(response.status===401) { playlists.close(); askForToken(); return; }
-    if(!response.ok) throw Error();
-    const lists=(await response.json()).playlists;
-    if(controller.signal.aborted) return;
-    lists.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
-    rows.replaceChildren(...lists.map(playlistRow));
-    filterPlaylists();
-    search.disabled=false;
-    search.focus();
-  } catch {
-    if(!controller.signal.aborted) put('playlistStatus','Couldn’t load playlists. Reopen to try again.');
-  }
-};
-async function startPlaylist(list) {
-  if($('browse').disabled) return;
-  $('browse').disabled=search.disabled=true;
-  for(const row of rows.children) row.disabled=true;
-  put('playlistStatus','Starting '+list.name+'…');
-  try {
-    const response=await request('/playlist/play?id='+list.id,'POST');
-    if(response.status===401) { playlists.close(); askForToken(); return; }
-    const result=await response.json();
-    if(!response.ok) {
-      put('playlistStatus',result.error || 'Couldn’t play this playlist.');
-      return;
-    }
-    playlists.close();
-    notice('Playing '+result.name);
-  } catch {
-    put('playlistStatus','Couldn’t reach the player. Try again.');
-  } finally {
-    $('browse').disabled=search.disabled=false;
-    for(const row of rows.children) row.disabled=false;
-  }
-}
-
-// Library search. Keep the result set only while the drawer is open.
+// Library search and playlists. Keep the result set only while the drawer is open.
 const library=$('library'), query=$('query'), results=$('results');
-const filters=library.querySelectorAll('.tabs button');
-let searchTimer, lookup, matches=[], category='All', artistView, albumView;
+const tabs=library.querySelector('.tabs'), filters=tabs.querySelectorAll('button');
+let searchTimer, lookup, pendingPlay, matches=[], category='All', artistView, albumView;
 const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const albumKey=t=>JSON.stringify([t.album,t.albumArtist]);
 const byName=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
@@ -902,30 +810,51 @@ function watchCovers() {
 }
 
 function resultRow(group,item) {
-  const song=group==='Songs', track=song?item:item.track;
+  const playlist=group==='Playlists', song=group==='Songs', playable=song || playlist;
   const row=document.createElement('button');
   row.className='hit'+(group==='Artists'?' artist':'');
-  row.innerHTML='<img alt=""><span class="copy"><strong></strong><small></small></span>'+
-    (song?'<time></time><span class="start"><svg class="solid" viewBox="0 0 24 24"><use href="#play"/></svg></span>':
+  row.innerHTML=(playlist?'<span class="listIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#playlistIcon"/></svg></span>':'<img alt="">')+
+    '<span class="copy"><strong></strong><small></small></span>'+
+    (playable?'<time></time><span class="start"><svg class="solid" viewBox="0 0 24 24"><use href="#play"/></svg></span>':
     '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>');
-  const img=row.querySelector('img');
-  img.src=defaultBackground;
-  img.dataset.id=track.id;
-  img.dataset.key=track.album?albumKey(track):track.id;
-  observer.observe(img);
-  const count=item.count+' song'+(item.count===1?'':'s');
-  const detail=song?[track.artist,track.album]:[group==='Albums'?track.albumArtist:'',count];
-  const subtitle=detail.filter(Boolean).join(' · ');
+  const track=playable?item:item.track;
+  let subtitle;
+  if(playlist) {
+    subtitle=item.smart?'Smart Playlist':'Playlist';
+    const minutes=Math.ceil(item.duration/60);
+    if(minutes>0) row.querySelector('time').textContent=minutes>=60?Math.floor(minutes/60)+'h '+minutes%60+'m':minutes+' min';
+  } else {
+    const img=row.querySelector('img');
+    img.src=defaultBackground;
+    img.dataset.id=track.id;
+    img.dataset.key=track.album?albumKey(track):track.id;
+    observer.observe(img);
+    const count=item.count+' song'+(item.count===1?'':'s');
+    const detail=song?[track.artist,track.album]:[group==='Albums'?track.albumArtist:'',count];
+    subtitle=detail.filter(Boolean).join(' · ');
+  }
   row.querySelector('strong').textContent=item.name;
   row.querySelector('small').textContent=subtitle;
   row.title=[item.name,subtitle].filter(Boolean).join(' — ');
-  row.setAttribute('aria-label',(song?'Play ':'Open ')+row.title);
-  if(song) {
-    row.querySelector('time').textContent=track.duration?clock(track.duration):'';
-    row.onclick=()=>playSong(track);
+  row.setAttribute('aria-label',(playable?'Play ':'Open ')+row.title);
+  if(playable) {
+    if(song) row.querySelector('time').textContent=track.duration?clock(track.duration):'';
+    row.onclick=()=>playItem(playlist?'playlist':'track',item);
   } else if(group==='Albums') row.onclick=()=>loadResults('album='+track.id,item.name);
   else row.onclick=()=>{ artistView=item.name; drawResults(); };
   return row;
+}
+
+function filterPlaylists() {
+  const term=fold(query.value.trim());
+  let count=0;
+  for(const row of results.children) {
+    row.hidden=!fold(row.querySelector('strong').textContent).includes(term);
+    if(!row.hidden) count++;
+  }
+  results.scrollTop=0;
+  put('libraryStatus',count ? count+(count===1?' playlist':' playlists')+' · Select to play on the Mac'
+    : results.childElementCount?'No matching playlists':'No playlists in Music');
 }
 
 function drawResults() {
@@ -988,40 +917,50 @@ function selectCategory(group) {
   drawResults();
 }
 async function loadResults(params,album) {
+  const playlists=tabs.hidden;
   lookup?.abort();
   if(album) albumView=[];
   const controller=lookup=new AbortController();
   clearResults();
   $('backResults').hidden=!album;
-  put('libraryStatus',album?'Loading album…':'Searching…');
+  put('libraryStatus',playlists?'Loading playlists…':album?'Loading album…':'Searching…');
   try {
-    const response=await request('/search?'+params,'GET',controller.signal);
+    const response=await request(playlists?'/playlists':'/search?'+params,'GET',controller.signal);
     if(response.status===401) { library.close();askForToken();return; }
     if(!response.ok) throw Error();
-    const {tracks}=await response.json();
+    const data=await response.json();
     if(controller.signal.aborted) return;
+    if(playlists) {
+      results.replaceChildren(...data.playlists.sort(order).map(list=>resultRow('Playlists',list)));
+      filterPlaylists();
+      return;
+    }
+    const {tracks}=data;
     if(album) {
       if(!tracks.length) { put('libraryStatus','Album no longer available.');return; }
       albumView=tracks;
     } else matches=tracks;
     drawResults();
   } catch {
-    if(!controller.signal.aborted) put('libraryStatus','Couldn’t search Music. Try again.');
+    if(!controller.signal.aborted) put('libraryStatus',playlists?'Couldn’t load playlists. Reopen to try again.':'Couldn’t search Music. Try again.');
   }
 }
-async function playSong(track) {
+async function playItem(kind,item) {
   if(results.inert) return;
   results.inert=true;
-  put('libraryStatus','Starting '+track.name+'…');
+  pendingPlay=item;
+  put('libraryStatus','Starting '+item.name+'…');
   try {
-    const response=await request('/track/play?id='+track.id,'POST');
+    const response=await request('/'+kind+'/play?id='+item.id,'POST');
+    if(pendingPlay!==item || !library.open) return;
     if(response.status===401) { library.close();askForToken();return; }
     const data=await response.json();
-    if(!response.ok) {put('libraryStatus',data.error || 'Couldn’t play this song.');return;}
+    if(pendingPlay!==item || !library.open) return;
+    if(!response.ok) {put('libraryStatus',data.error || 'Couldn’t start playback.');return;}
     library.close();
     notice('Playing '+data.name);
-  } catch {put('libraryStatus','Couldn’t reach the player.');}
-  finally {results.inert=false;}
+  } catch {if(pendingPlay===item) put('libraryStatus','Couldn’t reach the player.');}
+  finally {if(pendingPlay===item) { pendingPlay=null; results.inert=false; }}
 }
 for(const tab of filters) tab.onclick=()=>selectCategory(tab.textContent);
 $('backResults').onclick=()=>{
@@ -1030,6 +969,10 @@ $('backResults').onclick=()=>{
   drawResults();
 };
 query.oninput=()=>{
+  if(tabs.hidden) {
+    if(results.childElementCount) filterPlaylists();
+    return;
+  }
   clearTimeout(searchTimer);
   lookup?.abort();
   matches=[];
@@ -1041,20 +984,32 @@ query.oninput=()=>{
   put('libraryStatus','Searching…');
   searchTimer=setTimeout(()=>loadResults('q='+encodeURIComponent(term)),240);
 };
-$('find').onclick=()=>{
-  library.showModal();
+function openLibrary(playlists) {
+  resetLibrary();
+  tabs.hidden=playlists;
+  $('backResults').hidden=true;
+  put('libraryTitle',playlists?'Playlists':'Search library');
+  query.placeholder=playlists?'Search playlists':'Songs, albums, and artists';
+  query.setAttribute('aria-label',playlists?'Search playlists':'Search library');
   query.value='';
-  selectCategory('All');
-  query.focus();
-};
+  library.showModal();
+  if(playlists) loadResults();
+  else selectCategory('All');
+}
+$('find').onclick=()=>openLibrary(false);
+$('browse').onclick=()=>openLibrary(true);
 $('closeLibrary').onclick=()=>library.close();
-library.onclose=()=>{
-  clearTimeout(searchTimer);
+library.onclose=()=>{ if(!library.open) resetLibrary(); };
+function resetLibrary() {
+  pendingPlay=null;
+  results.inert=false;
   lookup?.abort();
+  lookup=null;
+  clearTimeout(searchTimer);
   matches=[];
   artistView=albumView=null;
   clearResults();
-};
+}
 $('miniToggle').onclick=()=>command('toggle');
 $('miniNext').onclick=()=>command('next');
 

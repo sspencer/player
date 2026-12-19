@@ -131,6 +131,10 @@ These previews are labeled **Playlist order** because manually queued songs
 can take precedence. Repeat One shows the current song again. The section stays
 hidden when no preview is available.
 
+Search and Playlists share a right-hand panel that fills the screen on
+smaller devices. The mini player at the bottom lets you pause, resume,
+or skip while browsing. Press **Esc** or tap **×** to close the panel.
+
 ### Playlists
 
 Choose **Playlists** beside the playback status to browse the Mac’s Music
@@ -138,7 +142,7 @@ library. Type part of a name to filter the list. Each row shows the duration
 when available and identifies Smart Playlists. Select a row to start playback
 on the Mac, or press **Esc** to close the list.
 
-Opening the browser launches Music if necessary and refreshes the list.
+Opening Playlists launches Music if necessary and refreshes the list.
 It includes visible user playlists and Smart Playlists, excluding folders
 and special library views.
 
@@ -150,7 +154,6 @@ accents, so “cafe” also finds “Café”.
 
 Select a song to play it immediately. Open an album to see its tracks in
 disc and track order, or choose an artist to browse their albums and songs.
-The mini player at the bottom lets you pause, resume, or skip while browsing.
 
 ### Turntable
 
