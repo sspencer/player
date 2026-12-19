@@ -73,8 +73,37 @@ to apply it. With a slider focused, the arrow keys adjust playback by one
 second or volume by one percentage point.
 
 The buttons control playback, skipping, shuffle, repeat, mute, and full
-screen where supported. With focus outside the controls, press **Space**
-to play or pause, **←** or **→** to skip, and **M** to mute or unmute.
+screen where supported.
+
+### Keyboard shortcuts
+
+Press **?** or **H** to see the shortcuts in the player. They work whenever a
+text field or slider doesn't have focus.
+
+| Keys | Action |
+| --- | --- |
+| **Space** or **K** | Play or pause |
+| **←** / **→** | Previous or next track |
+| **Shift**+**←** / **→** | Back or ahead 10 seconds |
+| **↑** / **↓** | Volume up or down 5% |
+| **M** | Mute or unmute |
+| **S** / **R** | Shuffle, repeat |
+| **1**–**4** | Vinyl, Cassette, CD, Artwork |
+| **T** | Album track list |
+| **/** | Search library |
+| **P** | Playlists |
+| **F** | Full screen |
+| **Esc** | Close a panel |
+
+### Media keys and lock screen
+
+The player uses the browser's Media Session API, so keyboard media keys,
+headphone buttons, and lock-screen or Control Center controls can play,
+pause, skip, and seek Music on the Mac. They also show the current song
+and cover. Browsers send these controls only to a page that is playing
+audio, so after your first tap or key press the page loops silent audio
+while Music is playing and pauses it otherwise. On a phone this takes the
+audio focus from other apps while Music plays.
 
 Choose **Vinyl**, **Cassette**, **CD**, or **Artwork** at the top of the page without
 interrupting playback. Artwork shows a still cover and keeps the timeline

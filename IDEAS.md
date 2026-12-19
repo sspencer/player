@@ -25,7 +25,8 @@
 
 - [ ] Advertise the remote on the local network using Bonjour.
 - [ ] Add a LaunchAgent installer to start the server at login.
-- [ ] Integrate browser media keys through the Media Session API.
+- [x] Integrate browser media keys through the Media Session API.
 - [x] Make the remote installable as a progressive web app.
 - [ ] Track listening time and most-played artists, albums, and songs.
-- [ ] Show a keyboard shortcut guide when the user presses `?`.
+- [x] Show a keyboard shortcut guide when the user presses `?`.
+- [x] Control playback, volume, decks, and panels from the keyboard.

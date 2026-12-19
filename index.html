@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#171317">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; img-src 'self' blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; img-src 'self' blob: data:; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'self'">
 <title>Player</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -172,6 +172,12 @@ header{z-index:3}
 #looks input{width:18px;height:18px;margin:0 0 0 auto;order:2;accent-color:var(--accent)}
 #looks i{width:24px;height:24px;border:1px solid #fff4;border-radius:50%}
 #looks button{background:var(--accent);color:#171317;font-weight:650}
+#keys{width:min(440px,92vw);padding:24px}
+#keys h2{font-size:22px}
+#keys dl{margin:14px 0 0;display:grid;grid-template-columns:auto 1fr;gap:9px 18px;align-items:center;font-size:15px}
+#keys dt{white-space:nowrap;text-align:right}
+#keys dd{margin:0;color:var(--quiet)}
+kbd{display:inline-block;min-width:26px;padding:3px 7px;border:1px solid #fff3;border-bottom-width:2px;border-radius:7px;background:#ffffff10;font:600 13px/1.2 ui-monospace,monospace;text-align:center}
 @media(max-width:1200px){
  .device{display:none}.tools{gap:8px}#expand:before{display:none}
  .decks button{font-size:13px;padding:0 11px;gap:5px}
@@ -559,6 +565,26 @@ body:has(#library[open]){overflow:hidden}
 </dialog>
 <dialog id="looks" aria-labelledby="looksTitle">
  <form method="dialog"><h2 id="looksTitle">Deck finishes</h2><div id="choices"></div><button>Done</button></form>
+</dialog>
+<dialog id="keys" aria-labelledby="keysTitle">
+ <form method="dialog"><h2 id="keysTitle">Keyboard shortcuts</h2>
+  <dl>
+   <dt><kbd>Space</kbd> <kbd>K</kbd></dt><dd>Play or pause</dd>
+   <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous or next track</dd>
+   <dt><kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Back or ahead 10 seconds</dd>
+   <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Volume up or down 5%</dd>
+   <dt><kbd>M</kbd></dt><dd>Mute or unmute</dd>
+   <dt><kbd>S</kbd> <kbd>R</kbd></dt><dd>Shuffle, repeat</dd>
+   <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Vinyl, Cassette, CD, Artwork</dd>
+   <dt><kbd>T</kbd></dt><dd>Album track list</dd>
+   <dt><kbd>/</kbd></dt><dd>Search library</dd>
+   <dt><kbd>P</kbd></dt><dd>Playlists</dd>
+   <dt><kbd>F</kbd></dt><dd>Full screen</dd>
+   <dt><kbd>?</kbd> <kbd>H</kbd></dt><dd>Show this guide</dd>
+   <dt><kbd>Esc</kbd></dt><dd>Close a panel</dd>
+  </dl>
+  <button>Done</button>
+ </form>
 </dialog>
 <dialog id="login" aria-labelledby="loginTitle">
  <form id="unlock">
@@ -1172,6 +1198,7 @@ async function loadCover(id,signal,attempt=0) {
     const prev=coverUrl;
     theme(image);
     coverUrl=url;
+    syncMedia();
     coverImage=response.headers.get('content-type').startsWith('image/jpeg')?null:image;
     stillUrl=null;
     displayCover();
@@ -1366,6 +1393,7 @@ function render(data) {
     put('album',t?.album||''); $('album').parentElement.hidden=!t?.album;
     document.title=t?[title,t.artist,'Player'].filter(Boolean).join(' · '):'Player';
     label($('toggle'),playing?'Pause':'Play'); icon($('toggle'),playing?'pause':'play');
+    syncMedia();
     seek.disabled=!(t?.duration>0);
     seek.max=Math.max(1,Math.floor(t?.duration||1));
     put('duration',t?.duration?clock(t.duration):'–:––');
@@ -1392,6 +1420,7 @@ function connection(live) {
   document.body.classList.toggle('live',live);
   const host=location.hostname;
   put('device',live?(['127.0.0.1','localhost'].includes(host)?'Local Mac':host.replace(/\.local$/,'')):'Reconnecting');
+  syncMedia();
   if(!live) { $('upcoming').hidden=true; put('state','Reconnecting'); document.body.classList.remove('playing'); stayAwake(); }
 }
 function askForToken() {
@@ -1537,13 +1566,94 @@ async function stayAwake() {
   if(wake) stayAwake(); // state may have changed while waiting
 }
 document.addEventListener('visibilitychange',stayAwake);
+// Step a slider through its own input and change path, so key presses
+// coalesce with drags and pending requests.
+function nudge(slider,delta) {
+  if(slider.disabled) return;
+  slider.onkeydown();
+  slider.value=slider.valueAsNumber+delta;
+  slider.dispatchEvent(new Event('input'));
+  slider.dispatchEvent(new Event('change'));
+}
+const help=()=>$('keys').showModal();
+const shortcuts={
+  ' ':()=>command('toggle'), k:()=>command('toggle'),
+  ArrowLeft:()=>command('previous'), ArrowRight:()=>command('next'),
+  ShiftArrowLeft:()=>nudge(seek,-10), ShiftArrowRight:()=>nudge(seek,10),
+  ArrowUp:()=>nudge(volume,5), ArrowDown:()=>nudge(volume,-5),
+  m:()=>command('mute'), s:()=>command('shuffle'), r:()=>command('repeat'),
+  1:()=>chooseDeck('vinyl'), 2:()=>chooseDeck('tape'), 3:()=>chooseDeck('cd'), 4:()=>chooseDeck('artwork'),
+  t:()=>flip(true), '/':()=>$('find').click(), p:()=>$('browse').click(),
+  f:()=>$('expand').hidden || $('expand').click(), '?':help, h:help
+};
+// Chrome marks a clicked button :focus-visible once a key is pressed, so remember clicks.
+let clicked;
+document.addEventListener('pointerdown',e=>{ clicked=e.target.closest('button'); });
+const repeatable=new Set(['ShiftArrowLeft','ShiftArrowRight','ArrowUp','ArrowDown']);
 document.addEventListener('keydown',e=>{
-  if(login.open || library.open || playlists.open || $('looks').open) return;
+  if(document.querySelector('dialog[open]')) return;
   if(e.key==='Escape' && !$('listing').inert) { flip(false);return; }
-  if(e.target.closest('#listing') || e.target.matches('input,button') || e.altKey || e.metaKey || e.ctrlKey) return;
-  const action={Space:'toggle',ArrowRight:'next',ArrowLeft:'previous',KeyM:'mute'}[e.code];
-  if(action) { e.preventDefault(); if(!e.repeat) command(action); }
+  if(e.target.closest('#listing') || e.target.matches('input,textarea') || e.altKey || e.metaKey || e.ctrlKey) return;
+  // A keyboard-focused button keeps Space; after a click, Space plays or pauses.
+  if(e.key===' ' && e.target.matches('button') && e.target!==clicked) return;
+  const key=e.shiftKey && e.key.startsWith('Arrow') ? 'Shift'+e.key : e.key.length===1 ? e.key.toLowerCase() : e.key;
+  const action=shortcuts[key];
+  if(!action) return;
+  e.preventDefault();
+  if(!e.repeat || repeatable.has(key)) action();
 });
+// Media Session: lock-screen, Control Center and hardware media keys.
+// Browsers route these only to a page playing audio, so once the user has
+// interacted, loop silence while Music plays.
+const media=navigator.mediaSession;
+let mediaKey, silence, unlocked=false;
+function silentWav(seconds=6,rate=8000) {
+  const n=seconds*rate, view=new DataView(new ArrayBuffer(44+n));
+  const text=(at,s)=>[...s].forEach((c,i)=>view.setUint8(at+i,c.charCodeAt(0)));
+  text(0,'RIFF'); view.setUint32(4,36+n,true); text(8,'WAVEfmt ');
+  view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true);
+  view.setUint32(24,rate,true); view.setUint32(28,rate,true);
+  view.setUint16(32,1,true); view.setUint16(34,8,true);
+  text(36,'data'); view.setUint32(40,n,true);
+  new Uint8Array(view.buffer,44).fill(128); // 8-bit PCM silence
+  return new Blob([view.buffer],{type:'audio/wav'});
+}
+function syncMedia() {
+  if(!media) return;
+  const t=current.track, playing=connected && current.state==='playing';
+  media.playbackState=playing?'playing':t?'paused':'none';
+  if(unlocked) { if(playing) silence.play().catch(()=>{}); else silence.pause(); }
+  const key=JSON.stringify([t?.name,t?.artist,t?.album,coverUrl]);
+  if(key!==mediaKey) {
+    mediaKey=key;
+    media.metadata=t?new MediaMetadata({title:t.name||'Untitled',artist:t.artist||'',album:t.album||'',
+      artwork:coverUrl?[{src:coverUrl}]:[]}):null;
+  }
+  try {
+    if(t?.duration>0) media.setPositionState({duration:t.duration,playbackRate:1,
+      position:Math.max(0,Math.min(t.duration,current.position||0))});
+  } catch {}
+}
+if(media) {
+  silence=new Audio(URL.createObjectURL(silentWav()));
+  silence.loop=true;
+  const unlock=()=>{
+    if(unlocked) return;
+    unlocked=true;
+    // Autoplay rules need a gesture once; syncMedia pauses it if Music is idle.
+    silence.play().then(syncMedia,()=>{ unlocked=false; });
+  };
+  document.addEventListener('pointerdown',unlock);
+  document.addEventListener('keydown',unlock);
+  const handlers={
+    play:()=>command('play'), pause:()=>command('pause'),
+    previoustrack:()=>command('previous'), nexttrack:()=>command('next'),
+    seekto:d=>command('seek?position='+Math.floor(d.seekTime),trackVersion)
+  };
+  for(const [action,handler] of Object.entries(handlers)) {
+    try { media.setActionHandler(action,handler); } catch {}
+  }
+}
 marble();
 chooseDeck(document.body.dataset.deck);
 if('serviceWorker' in navigator && window.isSecureContext)
