@@ -1040,6 +1040,7 @@ function render(data) {
     put('tapeAlbum',t?.album||t?.name||'Mixtape');
     if(changed && !$('listing').inert) loadTracks();
     document.body.classList.toggle('playing',playing);
+    stayAwake();
     put('state',playing?'Now playing':data.state==='paused'?'Paused':'Stopped');
     const title=t?.name|| (t?'Untitled':'Nothing playing');
     put('title',title); $('title').classList.toggle('long',title.length>18);
@@ -1073,7 +1074,7 @@ function connection(live) {
   document.body.classList.toggle('live',live);
   const host=location.hostname;
   put('device',live?(['127.0.0.1','localhost'].includes(host)?'Local Mac':host.replace(/\.local$/,'')):'Reconnecting');
-  if(!live) { $('upcoming').hidden=true; put('state','Reconnecting'); document.body.classList.remove('playing'); }
+  if(!live) { $('upcoming').hidden=true; put('state','Reconnecting'); document.body.classList.remove('playing'); stayAwake(); }
 }
 function askForToken() {
   if(token) put('prompt','That token didn’t work. Please try again.');
@@ -1200,7 +1201,24 @@ $('expand').onclick=async()=>{
 document.onfullscreenchange=()=>{
   label($('expand'),document.fullscreenElement?'Exit full screen':'Full screen');
   icon($('expand'),document.fullscreenElement?'closeFull':'openFull');
+  stayAwake();
 };
+// Like a video: keep the screen awake only while playing in full screen.
+let wake=null, waking=false;
+async function stayAwake() {
+  const want='wakeLock' in navigator && document.visibilityState==='visible' &&
+    !!document.fullscreenElement && document.body.classList.contains('playing');
+  if(!want) { const held=wake; wake=null; await held?.release().catch(()=>{}); return; }
+  if(wake || waking) return;
+  waking=true;
+  try {
+    wake=await navigator.wakeLock.request('screen');
+    wake.onrelease=function(){ if(wake===this) wake=null; };
+  } catch(error) { console.warn('Screen wake lock unavailable',error); }
+  finally { waking=false; }
+  if(wake) stayAwake(); // state may have changed while waiting
+}
+document.addEventListener('visibilitychange',stayAwake);
 document.addEventListener('keydown',e=>{
   if(login.open || playlists.open || $('looks').open) return;
   if(e.key==='Escape' && !$('listing').inert) { flip(false);return; }
