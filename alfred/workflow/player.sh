@@ -159,7 +159,7 @@ now_item() {
   jq -n --arg name "$name" --arg artist "$artist" --arg album "$album" --arg detail "$detail" \
     --arg art "${art:-icon.png}" --arg page "$page" '{
       title: $name,
-      subtitle: ([$artist, $album] | map(select(length > 0)) | join(" — ")) + "  ·  " + $detail,
+      subtitle: ([[$artist, $album] | map(select(length > 0)) | join(" — "), $detail] | map(select(length > 0)) | join("  ·  ")),
       arg: "toggle",
       match: "now playing \($name) \($artist) \($album)",
       icon: {path: $art},
