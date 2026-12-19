@@ -35,8 +35,8 @@ Numbers stay fixed so ideas can be referenced by number.
 ## Clients and integrations
 
 - [ ] **13.** Add library search and playlists to the terminal remote.
-- [ ] **14.** Build a Raycast extension with now playing in the menu bar and commands
-  for playback and search.
+- [x] **14.** Build a Raycast extension with now playing in the menu bar and commands
+  for playback and search, plus an Alfred workflow with controls and now playing.
 
 ## Project health
 

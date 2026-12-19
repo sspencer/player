@@ -1,0 +1,154 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "player",
+  "title": "Player",
+  "description": "Control Music on your Mac through the player server: now playing, playback, volume, library search, and playlists.",
+  "icon": "icon.png",
+  "author": "sspencer",
+  "categories": [
+    "Media"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "now-playing",
+      "title": "Now Playing",
+      "subtitle": "Player",
+      "description": "Show the current song with its cover, live playback status, and controls.",
+      "mode": "view"
+    },
+    {
+      "name": "menu-bar",
+      "title": "Now Playing in Menu Bar",
+      "subtitle": "Player",
+      "description": "Show the current song in the menu bar with playback and volume controls.",
+      "mode": "menu-bar",
+      "interval": "30s"
+    },
+    {
+      "name": "search-library",
+      "title": "Search Music Library",
+      "subtitle": "Player",
+      "description": "Search the Mac's Music library and play a song or an album.",
+      "mode": "view"
+    },
+    {
+      "name": "playlists",
+      "title": "Play Playlist",
+      "subtitle": "Player",
+      "description": "Browse the Mac's Music playlists and start one.",
+      "mode": "view"
+    },
+    {
+      "name": "toggle",
+      "title": "Play or Pause",
+      "subtitle": "Player",
+      "description": "Toggle Music between playing and paused.",
+      "mode": "no-view"
+    },
+    {
+      "name": "next",
+      "title": "Next Track",
+      "subtitle": "Player",
+      "description": "Skip to the next track.",
+      "mode": "no-view"
+    },
+    {
+      "name": "previous",
+      "title": "Previous Track",
+      "subtitle": "Player",
+      "description": "Go back one track.",
+      "mode": "no-view"
+    },
+    {
+      "name": "volume-up",
+      "title": "Raise Volume",
+      "subtitle": "Player",
+      "description": "Raise the Mac's output volume by the configured step.",
+      "mode": "no-view"
+    },
+    {
+      "name": "volume-down",
+      "title": "Lower Volume",
+      "subtitle": "Player",
+      "description": "Lower the Mac's output volume by the configured step.",
+      "mode": "no-view"
+    },
+    {
+      "name": "mute",
+      "title": "Mute or Unmute",
+      "subtitle": "Player",
+      "description": "Toggle the Mac's output mute.",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "serverUrl",
+      "type": "textfield",
+      "required": true,
+      "title": "Server URL",
+      "description": "Address of the player server, for example http://mac-mini.local:8888 or https://mac-mini.local:8888.",
+      "default": "http://127.0.0.1:8888",
+      "placeholder": "http://mac-mini.local:8888"
+    },
+    {
+      "name": "token",
+      "type": "password",
+      "required": false,
+      "title": "Token",
+      "description": "Bearer token, if the server was started with PLAYER_TOKEN, --token, or a token in its config file."
+    },
+    {
+      "name": "caCertificate",
+      "type": "file",
+      "required": false,
+      "title": "CA Certificate",
+      "description": "Only for HTTPS with a private CA such as mkcert: choose rootCA.pem (find it with mkcert -CAROOT)."
+    },
+    {
+      "name": "volumeStep",
+      "type": "dropdown",
+      "required": false,
+      "title": "Volume Step",
+      "description": "How far Raise Volume and Lower Volume move the Mac's output volume.",
+      "default": "5",
+      "data": [
+        {
+          "title": "5 points",
+          "value": "5"
+        },
+        {
+          "title": "10 points",
+          "value": "10"
+        },
+        {
+          "title": "15 points",
+          "value": "15"
+        },
+        {
+          "title": "20 points",
+          "value": "20"
+        }
+      ]
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.17.1"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "typecheck": "tsc --noEmit"
+  }
+}

@@ -23,10 +23,17 @@ test: Tests.m $(INPUTS)
 	./player_test
 
 clean:
-	rm -f player player.tmp player_test player_https_test
+	rm -f player player.tmp player_test player_https_test Player.alfredworkflow
+
+# Package the Alfred workflow. Open the result to install it in Alfred.
+alfred: Player.alfredworkflow
+
+Player.alfredworkflow: alfred/workflow/*
+	rm -f $@
+	cd alfred/workflow && zip -q -X -r ../../$@ info.plist icon.png player.sh
 
 test-https: $(INPUTS)
 	$(OBJC) $(OBJCFLAGS) $(VERSION_FLAG) main.m $(SOURCES) $(FRAMEWORKS) -o player_https_test
 	sh tests/https.sh ./player_https_test
 
-.PHONY: run watch test test-https clean
+.PHONY: run watch test test-https clean alfred

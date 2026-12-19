@@ -59,3 +59,32 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -race ./...
+
+  raycast:
+    name: Raycast extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: raycast
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: raycast/package-lock.json
+      - run: npm ci
+      - name: Type-check and bundle
+        run: npx ray build -e dist -o "$RUNNER_TEMP/raycast"
+      - name: ESLint and Prettier
+        run: npx eslint src && npx prettier --check src
+
+  alfred:
+    name: Alfred workflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the script
+        run: shellcheck alfred/workflow/player.sh

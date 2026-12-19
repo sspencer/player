@@ -5,3 +5,4 @@ player_test
 *.pem
 *.key
 player_https_test
+*.alfredworkflow

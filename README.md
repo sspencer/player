@@ -67,6 +67,22 @@ go run . http://mac-mini.local:8888
 The client is a separate Go module. Building the Mac server still requires
 only the Apple tools.
 
+## Raycast and Alfred
+
+The [Raycast extension](raycast/) shows the current song with its cover and
+live status, puts it in the menu bar, searches the library, starts playlists,
+and adds commands for playback and volume that you can bind to hotkeys.
+Install it with `npm install && npm run dev` in `raycast/`, then set the
+server URL in its preferences.
+
+The [Alfred workflow](alfred/) needs only `curl` and `jq`, which ship with
+macOS. Run `make alfred` and open `Player.alfredworkflow`, then set the
+player URL when Alfred asks. Type `music` for the current song and controls,
+or `np` for the song alone, with a Quick Look card showing the cover.
+
+Both read a token and, for HTTPS with mkcert, the CA certificate from their
+settings.
+
 ## Web player
 
 The timeline and Mac system volume sliders work the same way. Click or tap
