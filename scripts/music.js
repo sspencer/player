@@ -196,13 +196,15 @@ function run(argv) {
     // Keep local metadata on this Mac. Match compilations by album artist.
     if (song.class !== "urlTrack") {
       try {
-        var matches = m.libraryPlaylists[0].tracks.whose({album: listing.album})();
+        var matches = m.libraryPlaylists[0].tracks.whose({album: listing.album});
+        var names = matches.name(), artists = matches.artist(), albumArtists = matches.albumArtist(),
+          compilations = matches.compilation(), numbers = matches.trackNumber(),
+          discs = matches.discNumber(), durations = matches.duration();
         var artist = song.albumArtist || song.artist;
-        matches.forEach(function (item) {
-          var p = item.properties();
-          if ((p.albumArtist || p.artist) !== artist && !(song.compilation && p.compilation)) return;
-          listing.tracks.push({name:p.name, number:p.trackNumber, disc:p.discNumber, duration:p.duration});
-        });
+        for (var j = 0; j < names.length; j++) {
+          if ((albumArtists[j] || artists[j]) !== artist && !(song.compilation && compilations[j])) continue;
+          listing.tracks.push({name:names[j], number:numbers[j], disc:discs[j], duration:durations[j]});
+        }
         listing.source = "Library";
       } catch (e) {}
     }
