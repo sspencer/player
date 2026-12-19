@@ -8,7 +8,7 @@ static NSString *trim(NSString *s) {
 // Only fill missing keys. Invalid settings in a lower-priority source
 // cannot override a value already supplied by the caller.
 static NSString *readConfig(NSString *home, NSMutableDictionary *values) {
-    if (!home.length || values.count == 3) return nil;
+    if (!home.length || values.count == 4) return nil;
     NSString *path = [home stringByAppendingPathComponent:@".config/player/config.ini"];
     NSError *error = nil;
     NSString *file = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:&error];
@@ -17,13 +17,13 @@ static NSString *readConfig(NSString *home, NSMutableDictionary *values) {
     NSCharacterSet *separators = [NSCharacterSet characterSetWithCharactersInString:@" \t=:"];
     NSCharacterSet *comments = [NSCharacterSet characterSetWithCharactersInString:@"#;"];
     for (NSString *raw in [file componentsSeparatedByString:@"\n"]) {
-        if (values.count == 3) break;
+        if (values.count == 4) break;
         if ([raw containsString:@"\0"]) return @"invalid config file";
         NSString *line = trim(raw);
         NSUInteger end = [line rangeOfCharacterFromSet:separators].location;
         if (end == NSNotFound) end = line.length;
         NSString *key = [line substringToIndex:end].lowercaseString;
-        if (![@[@"port", @"bind", @"token"] containsObject:key] || values[key]) continue;
+        if (![@[@"port", @"bind", @"token", @"tls"] containsObject:key] || values[key]) continue;
         NSString *rest = trim([line substringFromIndex:end]);
         if (![rest hasPrefix:@"="]) return [NSString stringWithFormat:@"expected %@ = VALUE", key];
         NSString *value = [rest substringFromIndex:1];
@@ -41,16 +41,17 @@ static NSString *readConfig(NSString *home, NSMutableDictionary *values) {
 + (instancetype)parse:(NSArray<NSString *> *)args environment:(NSDictionary *)env
                 error:(NSString **)error {
     NSDictionary *keys = @{@"-p":@"port", @"--port":@"port", @"-t":@"token",
-                           @"--token":@"token", @"-b":@"bind", @"--bind":@"bind"};
+                           @"--token":@"token", @"-b":@"bind", @"--bind":@"bind", @"--tls":@"tls"};
     NSMutableDictionary *values = [NSMutableDictionary dictionary];
     for (NSUInteger i = 0; i < args.count; i++) {
         NSString *arg = args[i];
         if ([arg isEqual:@"--version"] || [arg isEqual:@"--help"] || [arg isEqual:@"-h"]) {
             puts([arg isEqual:@"--version"] ? [@"player " stringByAppendingString:PLAYER_VERSION].UTF8String :
-                 "Usage: player [-p PORT | --port PORT | PORT] [-t TOKEN | --token TOKEN] [-b IP | --bind IP]\n"
+                 "Usage: player [-p PORT | --port PORT | PORT] [-t TOKEN | --token TOKEN] [-b IP | --bind IP] [--tls FILE.p12]\n"
                  "       player [--help | --version]\n"
                  "Long options accept --name=value. Use --token=VALUE for a leading dash.\n"
-                 "Options override PLAYER_PORT, PLAYER_TOKEN and PLAYER_BIND, then ~/.config/player/config.ini.\n"
+                 "Options override PLAYER_PORT, PLAYER_TOKEN, PLAYER_BIND and PLAYER_TLS, then ~/.config/player/config.ini.\n"
+                 "Set PLAYER_TLS_PASSWORD for a password-protected PKCS#12 file.\n"
                  "Defaults to 0.0.0.0:8888 with authentication off.");
             *error = nil;
             return nil;
@@ -73,7 +74,7 @@ static NSString *readConfig(NSString *home, NSMutableDictionary *values) {
             values[key] = args[i];
         }
     }
-    for (NSString *key in @[@"bind", @"port", @"token"]) {
+    for (NSString *key in @[@"bind", @"port", @"token", @"tls"]) {
         NSString *value = env[[@"PLAYER_" stringByAppendingString:key.uppercaseString]];
         if (!values[key] && value && (value.length || ![key isEqual:@"port"])) values[key] = value;
     }
@@ -92,6 +93,11 @@ static NSString *readConfig(NSString *home, NSMutableDictionary *values) {
         *error = @"invalid port (expected 1-65535)"; return nil;
     }
     settings->_port = (uint16_t)port.integerValue;
+    if (values[@"tls"]) {
+        if (![values[@"tls"] length]) { *error = @"missing TLS identity path"; return nil; }
+        settings->_tls = [values[@"tls"] stringByExpandingTildeInPath];
+        settings->_tlsPassword = env[@"PLAYER_TLS_PASSWORD"] ?: @"";
+    }
     NSString *token = values[@"token"];
     if (token) {
         NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:

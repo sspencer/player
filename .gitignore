@@ -1,2 +1,7 @@
 player
 player_test
+*.p12
+*.pfx
+*.pem
+*.key
+player_https_test

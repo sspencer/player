@@ -6,6 +6,8 @@
 @property(nonatomic, readonly) NSString *bind;
 @property(nonatomic, readonly) uint16_t port;
 @property(nonatomic, readonly) NSString *token;
+@property(nonatomic, readonly) NSString *tls;
+@property(nonatomic, readonly) NSString *tlsPassword;
 + (instancetype)parse:(NSArray<NSString *> *)args environment:(NSDictionary *)env
                 error:(NSString **)error;
 @end
@@ -23,4 +25,13 @@
 - (int)serve;
 - (void)handle:(int)fd peer:(NSString *)peer;
 - (void)publish;
+@end
+
+// A socket borrowed for one request or a Network.framework TLS connection.
+@interface Connection : NSObject
+- (instancetype)initWithSocket:(int)socket;
+- (ssize_t)read:(void *)buffer length:(size_t)length;
+- (void)respond:(NSData *)headers body:(NSData *)body;
+- (BOOL)stream:(NSData *)data;
++ (int)listenTLS:(Settings *)settings handler:(void (^)(Connection *, NSString *))handler;
 @end

@@ -49,7 +49,7 @@ static uint64_t fingerprint(NSData *data) {
         _thumbnails = [NSCache new];
         _thumbnails.totalCostLimit = 8 * 1024 * 1024;
         NSMutableDictionary *env = NSProcessInfo.processInfo.environment.mutableCopy;
-        [env removeObjectForKey:@"PLAYER_TOKEN"];
+        [env removeObjectsForKeys:@[@"PLAYER_TOKEN", @"PLAYER_TLS_PASSWORD"]];
         _environment = env.copy;
     }
     return self;

@@ -52,20 +52,7 @@ static NSString *timestamp(NSDate *date) {
     return [formatter stringFromDate:date];
 }
 
-static BOOL sendAll(int fd, NSData *data) {
-    const uint8_t *bytes = data.bytes;
-    NSUInteger left = data.length;
-    while (left) {
-        ssize_t n = write(fd, bytes, left);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return NO;
-        left -= n;
-        bytes += n;
-    }
-    return YES;
-}
-
-static int respond(int fd, int status, NSString *type, NSData *body) {
+static int respond(Connection *client, int status, NSString *type, NSData *body) {
     NSDictionary *reasons = @{@200:@"OK", @400:@"Bad Request", @401:@"Unauthorized",
         @403:@"Forbidden", @404:@"Not Found", @405:@"Method Not Allowed",
         @500:@"Internal Server Error", @503:@"Service Unavailable"};
@@ -75,12 +62,12 @@ static int respond(int fd, int status, NSString *type, NSData *body) {
          "X-Frame-Options: DENY\r\nConnection: close\r\n\r\n",
         status, reasons[@(status)], status == 401 ? @"WWW-Authenticate: Bearer\r\n" : @"",
         type, (unsigned long)body.length];
-    if (sendAll(fd, utf8(header))) sendAll(fd, body);
+    [client respond:utf8(header) body:body];
     return status;
 }
 
-static int fail(int fd, int status, NSString *message) {
-    return respond(fd, status, @"text/plain", utf8([message stringByAppendingString:@"\n"]));
+static int fail(Connection *client, int status, NSString *message) {
+    return respond(client, status, @"text/plain", utf8([message stringByAppendingString:@"\n"]));
 }
 
 static NSData *json(NSDictionary *object) {
@@ -118,16 +105,16 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
 @property(nonatomic, copy) NSString *method;
 @property(nonatomic, copy) NSString *path;
 @property(nonatomic, copy) NSString *query;
-- (int)readFrom:(int)fd token:(NSString *)token;
+- (int)readFrom:(Connection *)client token:(NSString *)token;
 @end
 
 @implementation Request
-- (int)readFrom:(int)fd token:(NSString *)token {
+- (int)readFrom:(Connection *)client token:(NSString *)token {
     char buf[8192];
     size_t start = 0, used = 0;
     BOOL authorized = NO, forbidden = NO, publicPage = NO;
     while (used < sizeof buf) {
-        ssize_t n = read(fd, buf+used, sizeof buf-used);
+        ssize_t n = [client read:buf+used length:sizeof buf-used];
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) return used ? 400 : 0;
         size_t end = used + n;
@@ -182,7 +169,7 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     Music *_music;
     NSDictionary *_info;
     NSTimeInterval _started;
-    NSMutableArray<NSNumber *> *_streams;
+    NSMutableArray<Connection *> *_streams;
     dispatch_source_t _timer;
 }
 
@@ -206,7 +193,6 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
 
 - (void)dealloc {
     if (_timer) dispatch_source_cancel(_timer);
-    for (NSNumber *fd in _streams) close(fd.intValue);
 }
 
 - (void)refresh {
@@ -216,18 +202,14 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     }
 }
 
-- (int)subscribe:(int)fd {
+- (int)subscribe:(Connection *)client {
     @synchronized (_streams) {
-        int stream = _streams.count < 16 ? fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
-        if (stream < 0) return fail(fd, 503, @"stream unavailable");
+        if (_streams.count >= 16) return fail(client, 503, @"stream unavailable");
         NSData *head = utf8([NSString stringWithFormat:@"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
             "Cache-Control: no-cache, no-store\r\nX-Accel-Buffering: no\r\n"
             "X-Player-Version: %@\r\nConnection: close\r\n\r\n: connected\n\n", uiVersion]);
-        if (send(stream, head.bytes, head.length, MSG_DONTWAIT) != (ssize_t)head.length) {
-            close(stream);
-            return 503;
-        }
-        [_streams addObject:@(stream)];
+        if (![client stream:head]) return 503;
+        [_streams addObject:client];
     }
     [self refresh];
     return 200;
@@ -242,64 +224,59 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
     [frame appendData:json(snapshot)];
     [frame appendBytes:"\n" length:1];
     @synchronized (_streams) {
-        for (NSNumber *client in _streams.copy) {
-            int fd = client.intValue;
-            if (send(fd, frame.bytes, frame.length, MSG_DONTWAIT) != (ssize_t)frame.length) {
-                close(fd);
-                [_streams removeObject:client];
-            }
-        }
+        for (Connection *client in _streams.copy)
+            if (![client stream:frame]) [_streams removeObject:client];
         if (_timer && !_streams.count)
             dispatch_source_set_timer(_timer, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
     }
 }
 
-- (int)route:(Request *)request fd:(int)fd {
+- (int)route:(Request *)request client:(Connection *)client {
     NSString *path = request.path;
     BOOL get = [request.method isEqual:@"GET"];
-    if (!get && ![request.method isEqual:@"POST"]) return fail(fd, 405, @"method not allowed");
+    if (!get && ![request.method isEqual:@"POST"]) return fail(client, 405, @"method not allowed");
     NSArray *asset = get ? publicAssets()[path] : nil;
-    if (asset) return respond(fd, 200, asset[0], asset[1]);
-    if (![_info[@"endpoints"] containsObject:path]) return fail(fd, 404, @"not found");
-    if ([path isEqual:@"/events"]) return [self subscribe:fd];
+    if (asset) return respond(client, 200, asset[0], asset[1]);
+    if (![_info[@"endpoints"] containsObject:path]) return fail(client, 404, @"not found");
+    if ([path isEqual:@"/events"]) return [self subscribe:client];
     if ([path isEqual:@"/artwork"]) {
         NSString *type = nil;
         NSData *image = [_music artwork:request.query contentType:&type];
-        return image ? respond(fd, 200, type, image) : fail(fd, 404, @"no artwork");
+        return image ? respond(client, 200, type, image) : fail(client, 404, @"no artwork");
     }
     if ([path isEqual:@"/search"]) {
         NSString *query = request.query, *text = nil;
         NSInteger album = 0;
         if ([query hasPrefix:@"album="]) {
             album = number([query substringFromIndex:6], 10);
-            if (album <= 0 || album > INT32_MAX) return fail(fd, 400, @"invalid album track id");
+            if (album <= 0 || album > INT32_MAX) return fail(client, 400, @"invalid album track id");
         } else {
-            if (![query hasPrefix:@"q="] || [query containsString:@"&"]) return fail(fd, 400, @"invalid query");
+            if (![query hasPrefix:@"q="] || [query containsString:@"&"]) return fail(client, 400, @"invalid query");
             text = [[[query substringFromIndex:2] stringByReplacingOccurrencesOfString:@"+" withString:@" "]
                     stringByRemovingPercentEncoding];
             text = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            if (!text.length || text.length > 200) return fail(fd, 400, @"invalid search text");
+            if (!text.length || text.length > 200) return fail(client, 400, @"invalid search text");
         }
         NSArray *tracks = [_music search:text album:album];
-        if (!tracks) return fail(fd, 500, @"library unavailable");
-        return respond(fd, 200, @"application/json", json(@{@"tracks":tracks}));
+        if (!tracks) return fail(client, 500, @"library unavailable");
+        return respond(client, 200, @"application/json", json(@{@"tracks":tracks}));
     }
     NSInteger value = 0;
     if ([@[@"/playlist/play", @"/track/play", @"/thumbnail"] containsObject:path]) {
-        if (![request.query hasPrefix:@"id="]) return fail(fd, 400, @"missing id");
+        if (![request.query hasPrefix:@"id="]) return fail(client, 400, @"missing id");
         value = number([request.query substringFromIndex:3], 10);
-        if (value <= 0 || value > INT32_MAX) return fail(fd, 400, @"invalid id");
+        if (value <= 0 || value > INT32_MAX) return fail(client, 400, @"invalid id");
         if ([path isEqual:@"/thumbnail"]) {
             NSData *image = [_music thumbnail:value];
-            return image ? respond(fd, 200, @"image/jpeg", image) : fail(fd, 404, @"no artwork");
+            return image ? respond(client, 200, @"image/jpeg", image) : fail(client, 404, @"no artwork");
         }
     } else if ([path hasPrefix:@"/volume/"]) {
         value = volumeAmount(request.query, [path isEqual:@"/volume/set"]);
-        if (value < 0) return fail(fd, 400, @"invalid volume amount");
+        if (value < 0) return fail(client, 400, @"invalid volume amount");
     } else if ([path isEqual:@"/seek"]) {
-        if (![request.query hasPrefix:@"position="]) return fail(fd, 400, @"invalid position");
+        if (![request.query hasPrefix:@"position="]) return fail(client, 400, @"invalid position");
         value = number([request.query substringFromIndex:9], 8);
-        if (value < 0) return fail(fd, 400, @"invalid position");
+        if (value < 0) return fail(client, 400, @"invalid position");
     }
     NSString *action = [path substringFromIndex:1];
     NSDictionary *body = [_music query:action value:value];
@@ -317,20 +294,24 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
             ? @{@"error":@"volume command failed"} : @{@"error":@"Music command failed", @"track":NSNull.null};
         if (![@[@"playlists", @"album", @"now", @"volume"] containsObject:action]) [self refresh];
     }
-    return respond(fd, status, @"application/json", json(body));
+    return respond(client, status, @"application/json", json(body));
 }
 
 - (void)handle:(int)fd peer:(NSString *)peer {
     struct timeval timeout = {.tv_sec = 5};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
+    [self handleConnection:[[Connection alloc] initWithSocket:fd] peer:peer];
+}
+
+- (void)handleConnection:(Connection *)client peer:(NSString *)peer {
     Request *request = [Request new];
-    int status = [request readFrom:fd token:_settings.token];
+    int status = [request readFrom:client token:_settings.token];
     if (!status) return;
-    if (status == 200) status = [self route:request fd:fd];
+    if (status == 200) status = [self route:request client:client];
     else {
         NSString *message = status == 401 ? @"unauthorized" : status == 403 ? @"forbidden" : @"bad request";
-        fail(fd, status, message);
+        fail(client, status, message);
         request = nil;
     }
     if (peer) fprintf(stderr, "%s %s %s %s %d\n", timestamp(NSDate.date).UTF8String,
@@ -338,6 +319,17 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
 }
 
 - (int)serve {
+    dispatch_queue_t workers = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    dispatch_semaphore_t slots = dispatch_semaphore_create(16);
+    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, workers);
+    __weak Server *weakSelf = self;
+    dispatch_source_set_event_handler(_timer, ^{ @autoreleasepool { [weakSelf publish]; } });
+    dispatch_activate(_timer);
+    if (_settings.tls) {
+        return [Connection listenTLS:_settings handler:^(Connection *client, NSString *peer) {
+            [self handleConnection:client peer:peer];
+        }];
+    }
     int listener = socket(AF_INET, SOCK_STREAM, 0);
     if (listener < 0) { perror("socket"); return 1; }
     fcntl(listener, F_SETFD, FD_CLOEXEC);
@@ -349,12 +341,6 @@ static NSInteger volumeAmount(NSString *query, BOOL absolute) {
         perror("listen"); close(listener); return 1;
     }
 
-    dispatch_queue_t workers = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
-    dispatch_semaphore_t slots = dispatch_semaphore_create(16);
-    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, workers);
-    __weak Server *weakSelf = self;
-    dispatch_source_set_event_handler(_timer, ^{ @autoreleasepool { [weakSelf publish]; } });
-    dispatch_activate(_timer);
     printf("Listening on %s:%u auth=%s\n", _settings.bind.UTF8String, _settings.port,
            _settings.token ? "bearer" : "off");
     fflush(stdout);

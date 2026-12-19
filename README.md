@@ -177,8 +177,7 @@ browser or **Share → Add to Home Screen** on iPhone or iPad. Choose **Open
 as Web App** if offered.
 
 For service worker support, use localhost on the Mac or trusted HTTPS on
-other devices. The built-in server speaks HTTP. For HTTPS on your LAN,
-use a reverse proxy with buffering disabled for `/events`. A plain HTTP
+other devices. See [Native HTTPS](#native-https) for setup. A plain HTTP
 LAN address still works in a browser tab.
 
 After the first successful load with the service worker, the interface can
@@ -194,8 +193,10 @@ the offline cache.
 | Environment variable | Purpose | Command-line options | Config file | Default |
 | --- | --- | --- | --- | --- |
 | `PLAYER_BIND` | IPv4 address to listen on | `-b IP`, `--bind IP`, or `--bind=IP` | `bind = 127.0.0.1` | `0.0.0.0` |
-| `PLAYER_PORT` | HTTP listening port (1–65535) | `-p 9000`, `--port 9000`, `--port=9000`, or `9000` | `port = 9000` | `8888` |
+| `PLAYER_PORT` | HTTP or HTTPS listening port (1–65535) | `-p 9000`, `--port 9000`, `--port=9000`, or `9000` | `port = 9000` | `8888` |
 | `PLAYER_TOKEN` | Bearer token required on every API endpoint (1–1024 characters) | `-t TOKEN`, `--token TOKEN`, or `--token=TOKEN` | `token = TOKEN` | Unset (authentication off) |
+| `PLAYER_TLS` | PKCS#12 certificate and private key | `--tls FILE.p12` | `tls = ~/.config/player/player.p12` | Unset (HTTP) |
+| `PLAYER_TLS_PASSWORD` | Password for the PKCS#12 file | — | — | Empty |
 
 For each setting, command-line options take precedence over environment
 variables, then the config file, then the default. For example, running
@@ -227,6 +228,42 @@ An empty `PLAYER_PORT` counts as unset. If the selected port is invalid,
 For example, `./player -p 9000` and `PLAYER_PORT=9000 ./player` both use port
 9000 for one run. To keep that port across runs, add `port = 9000` to the
 config file.
+
+### Native HTTPS
+
+On macOS 15 or later, `--tls` serves the entire remote, API, and live events
+over HTTPS on the configured port. The server loads the certificate and
+private key into memory at startup. If import fails, the server exits.
+It never accepts plain HTTP on the HTTPS port. Keep token authentication
+enabled to restrict who can control Music.
+
+If you have a PKCS#12 server identity for your Mac’s hostname, supply its
+path with `--tls` and its password through `PLAYER_TLS_PASSWORD`. Include
+any intermediate certificates in the bundle. Restart after replacing it.
+
+For a private LAN, [mkcert](https://github.com/FiloSottile/mkcert) can
+generate the file. You only need mkcert for setup and renewal. Run these
+commands on the Mac hosting Music, substituting the hostname your devices
+use for `mac-mini.local` (check with `scutil --get LocalHostName`).
+
+```sh
+brew install mkcert
+mkdir -p ~/.config/player
+mkcert -pkcs12 -p12-file ~/.config/player/player.p12 mac-mini.local localhost 127.0.0.1
+chmod 600 ~/.config/player/player.p12
+env PLAYER_TLS_PASSWORD=changeit ./player --tls ~/.config/player/player.p12
+```
+
+The default mkcert bundle password is public. Protect the file as a private
+key. If you access the Mac by LAN IP, include that IP when generating the
+certificate. Open `https://mac-mini.local:8888/` using a name on the certificate.
+
+Each client must trust the issuing CA. For mkcert, run `mkcert -CAROOT`
+to locate **rootCA.pem**. Transfer only that public certificate securely
+to devices you administer and install it as a trusted root. Never share
+`rootCA-key.pem` or the server bundle. Trusting a root allows it to issue
+certificates for other sites too. On a managed laptop where you cannot
+install a root, use a certificate from a CA the device already trusts.
 
 ### Optional authentication
 
@@ -260,7 +297,7 @@ run `unset PLAYER_TOKEN`, remove any `token` entry from the config file, and
 restart without a token option.
 
 **Plain HTTP exposes the token to anyone who can observe the traffic.**
-Use an encrypted connection such as an SSH tunnel when sending the token
+Use [native HTTPS](#native-https) or an SSH tunnel when sending the token
 over a network. See [bearer token security guidance](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3).
 
 ## HTTP API
@@ -410,7 +447,8 @@ opening the app.
 See [Player ideas](IDEAS.md) for implemented features and future experiments.
 
 The Makefile compiles the Objective-C sources with automatic reference
-counting and links Foundation. `Settings.m` resolves startup options.
+counting and links Foundation, Network, and Security.
+`Connection.m` handles socket I/O and native TLS. `Settings.m` resolves startup options.
 `Server.m` handles HTTP requests and uses one dispatch timer to publish
 snapshots to all event streams. `Music.m` runs the scripts using `NSTask`
 and checks artwork against the requested track. Playback and volume changes
@@ -419,7 +457,9 @@ are serialized separately from artwork downloads.
 Run `make test` to check configuration, authentication, HTTP routing, SSE,
 seeking, and volume handling. Rebuild with `make` after editing the page, scripts, or assets in `web/`.
 The tests use stand-ins for macOS automation, so they leave playback and
-volume unchanged. Run `make clean` to remove the compiled binaries.
+volume unchanged. With mkcert installed, `make test-https` also checks a live
+loopback server with a disposable certificate and reads the event stream.
+Run `make clean` to remove the compiled binaries.
 
 ## Why Objective-C?
 
