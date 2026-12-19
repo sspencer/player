@@ -186,7 +186,7 @@ static BOOL remotePeer(NSString *peer) {
                     return 400;
                 NSString *value = [[line substringFromIndex:NSMaxRange(colon)]
                     stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-                if (token && [name isEqual:@"authorization"]) {
+                if (!publicPage && token && [name isEqual:@"authorization"]) {
                     if (authorized || !bearer(value, token)) return 401;
                     authorized = YES;
                 }

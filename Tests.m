@@ -159,6 +159,9 @@ static void testAuth(void) {
     NSString *forbidden = exchange(s, @"GET /play HTTP/1.1\r\nSec-Fetch-Site: same-site\r\n\r\n");
     assert([forbidden containsString:@"403 Forbidden"] && [body(forbidden)[@"code"] isEqual:@"forbidden"]);
     assert([exchange(s, @"POST /play HTTP/1.1\r\nSec-Fetch-Site: cross-site\r\n\r\n") containsString:@"403 Forbidden"]);
+    assert([exchange(s, @"GET /health HTTP/1.1\r\nAuthorization: Bearer wrong\r\n\r\n") containsString:@"200 OK"]);
+    assert([exchange(s, @"GET / HTTP/1.1\r\nAuthorization: Bearer wrong\r\n\r\n") containsString:@"200 OK"]);
+    assert([exchange(s, @"GET /now HTTP/1.1\r\nAuthorization: Bearer wrong\r\n\r\n") containsString:@"401 Unauthorized"]);
     assert([body(get(s, @"/\033play"))[@"code"] isEqual:@"bad_request"]);
     assert(music.calls == 0);
     NSString *response = exchange(s, @"POST /play HTTP/1.1\r\nauthorization:\tbearer Secret \r\nSec-Fetch-Site: same-origin\r\n\r\n");
