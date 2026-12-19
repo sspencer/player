@@ -5,6 +5,8 @@ function run(argv) {
   app.includeStandardAdditions = true;
   var action = argv[0], amount = Number(argv[1]);
   var settings = app.getVolumeSettings();
+  // Some outputs, such as HDMI displays, have no adjustable volume.
+  if (typeof settings.outputVolume !== "number") throw Error("No output volume");
   if (action === "volume/up" || action === "volume/down") {
     var level = settings.outputVolume + (action === "volume/down" ? -amount : amount);
     app.setVolume(null, {outputVolume: Math.max(0, Math.min(100, level))});
@@ -14,7 +16,6 @@ function run(argv) {
     app.setVolume(null, {outputMuted: !settings.outputMuted});
   }
   settings = app.getVolumeSettings();
-  // Some outputs, such as HDMI displays, have no adjustable volume.
   if (typeof settings.outputVolume !== "number") throw Error("No output volume");
   return JSON.stringify({volume: Math.round(settings.outputVolume), muted: !!settings.outputMuted});
 }
