@@ -1,0 +1,39 @@
+#refresh, .decks, #finish {
+    display: none !important;
+}
+#find { margin-left: auto !important; }
+
+/* Keep the server's compact layout for small windows. On ultrawide screens
+   size the square by height and give the song a wider, bounded column. */
+@media (min-width: 1050px) and (min-height: 631px) {
+    main {
+        width: min(86vw, 184vh, 1760px) !important;
+        grid-template-columns: min(39vw, 76vh, 760px) 46% !important;
+        padding: 11vh 0 5vh !important;
+    }
+    .sleeve { max-width: none !important; }
+    #title {
+        font-size: min(4.2vw, 8.4vh, 84px) !important;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+    #title.long { font-size: min(3.4vw, 6vh, 60px) !important; }
+    #artist {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #find, #browse {
+        height: clamp(36px, 5.5vh, 48px) !important;
+        padding: 0 17px !important;
+        font-size: 15px !important;
+    }
+    .caption { height: auto !important; margin-bottom: 2vh !important; }
+    .timeline { margin-top: 2.6vh !important; }
+    .transport { margin: 2vh -8px !important; }
+    .transport button:not(#toggle) { width: 54px !important; height: 54px !important; }
+    #toggle { width: 82px !important; height: 82px !important; }
+    .times, .level { font-size: 15px !important; }
+}

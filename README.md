@@ -53,6 +53,38 @@ commands. Press **Ctrl+C** in the server terminal to stop `player`.
 
 Use `./player --version` to print the version or `./player --help` to list options.
 
+## Linux artwork remote
+
+The [Linux client](client/) opens in a borderless, tiling window in Artwork mode. The C app uses
+GTK 3 and WebKitGTK to display the HTTP interface served by the Mac. It
+needs a C23 compiler with `#embed` support (GCC 15 or newer), Make,
+pkg-config, and the development files for `gtk+-3.0` and `webkit2gtk-4.1`.
+
+Build on Linux and replace the example address with your Mac's address.
+
+```sh
+make -C client
+./client/player http://mac-mini.local:8888
+```
+
+The client uses the first available address in this order.
+
+1. `./client/player --url https://mini.local:8888` or a positional URL
+2. The `PLAYER_URL` environment variable
+3. A single URL on one line in `~/.config/player/client-url` (relative to
+   `$XDG_CONFIG_HOME` if set)
+4. `http://127.0.0.1:8888`
+
+Run `./client/player --print-url` to check the address without opening a window.
+For HTTPS, Linux must trust the certificate issuer.
+If the server requires a token, enter it in
+the app each time you launch it. Use a trusted network or HTTPS.
+The app needs the web interface from the Mac server, including its
+Artwork mode. Audio stays on the Mac.
+
+Press **/** to search, **P** for playlists, **H** for shortcuts,
+**F** or **F11** to toggle fullscreen, and **Ctrl+Q** to quit.
+
 ## Terminal remote
 
 The [Go terminal client](terminal/) controls the same Mac from another
