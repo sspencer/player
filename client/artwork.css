@@ -37,3 +37,49 @@
     #toggle { width: 82px !important; height: 82px !important; }
     .times, .level { font-size: 15px !important; }
 }
+
+/* A scaled half-screen tile can be narrower than the web player's phone
+   breakpoint. Keep the transport beside the cover in landscape windows. */
+@media (orientation: landscape) and (min-width: 520px) and (max-width: 1049px) {
+    .ambience:before {
+        background: linear-gradient(105deg, transparent, var(--ink) 74%),
+                    radial-gradient(ellipse at 10% 20%, var(--glow), transparent 75%) !important;
+    }
+    header { position: absolute !important; padding: 1.6vh 4vw !important; }
+    .brand { font-size: 17px !important; gap: 7px !important; }
+    .brand svg { width: 25px !important; }
+    #expand { margin-right: -8px !important; }
+    main {
+        width: 92vw !important;
+        min-height: 100svh !important;
+        padding: 52px 0 4vh !important;
+        grid-template-columns: 46% 48% !important;
+        gap: 0 !important;
+        align-content: center !important;
+    }
+    .sleeve { width: 100% !important; max-width: 76vh !important; }
+    .caption { font-size: 10px !important; margin-bottom: 2vh !important; }
+    #title {
+        font-size: clamp(26px, 5vw, 43px) !important;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+    #title.long { font-size: clamp(21px, 4vw, 32px) !important; }
+    #artist {
+        font-size: clamp(16px, 2.8vw, 22px) !important;
+        margin-top: 6px !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .album { margin-top: 4px !important; font-size: 14px !important; }
+    .timeline { margin-top: 2vh !important; }
+    .transport { margin: 1.6vh -7px !important; }
+    #toggle { width: clamp(48px, 12vh, 66px) !important; height: clamp(48px, 12vh, 66px) !important; }
+    #toggle svg { width: 26px !important; }
+    .transport button:not(.mode):not(#toggle) svg { width: 24px !important; }
+    .upcoming { margin-top: 1vh !important; padding-top: 1vh !important; }
+    .upcoming p { margin-top: 0 !important; }
+}
