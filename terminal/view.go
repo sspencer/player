@@ -109,7 +109,15 @@ func (m model) View() tea.View {
 	if framed {
 		rows = append(rows, dim.Render(strings.Repeat("─", w)), "")
 	}
-	rows = append(rows, accent.Render(fit(state, w)), bold.Render(fit(title, w)), fit(artist, w), dim.Render(fit(album, w)))
+	status := accent.Render(fit(state, w))
+	if m.MusicVolume != nil && m.status == "" && m.notice == "" {
+		level := fmt.Sprintf("Music %d%%", *m.MusicVolume)
+		if m.MusicMuted {
+			level = "Music muted"
+		}
+		status = pair(status, dim.Render(level))
+	}
+	rows = append(rows, status, bold.Render(fit(title, w)), fit(artist, w), dim.Render(fit(album, w)))
 	if framed {
 		rows = append(rows, "")
 	}

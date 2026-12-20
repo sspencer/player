@@ -238,7 +238,7 @@ static BOOL remotePeer(NSString *peer) {
     @synchronized (_streams) {
         if (_timer && _streams.count)
             dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, delay),
-                                      5*NSEC_PER_SEC, 50*NSEC_PER_MSEC);
+                                      2*NSEC_PER_SEC, 50*NSEC_PER_MSEC);
     }
 }
 
@@ -271,11 +271,16 @@ static BOOL remotePeer(NSString *peer) {
     return 200;
 }
 
-- (void)publish {
-    @synchronized (_streams) { if (!_streams.count) return; }
+- (NSDictionary *)snapshot {
     NSMutableDictionary *snapshot = [[_music query:@"events" value:0] mutableCopy];
     if (!snapshot) snapshot = [@{@"error":@"Music unavailable", @"code":@"music_unavailable"} mutableCopy];
     snapshot[@"uiVersion"] = uiVersion;
+    return snapshot;
+}
+
+- (void)publish {
+    @synchronized (_streams) { if (!_streams.count) return; }
+    NSDictionary *snapshot = [self snapshot];
     NSMutableData *frame = [utf8(@"data: ") mutableCopy];
     [frame appendData:json(snapshot)];
     [frame appendBytes:"\n" length:1];
@@ -300,7 +305,12 @@ static BOOL remotePeer(NSString *peer) {
             @"version":PLAYER_VERSION, @"build":uiVersion, @"started_at":_info[@"started_at"],
             @"uptime_seconds":@((NSInteger)(NSProcessInfo.processInfo.systemUptime-_started))}));
     }
-    if ([path isEqual:@"/events"]) return [self subscribe:client peer:peer];
+    if ([path isEqual:@"/events"]) {
+        // A bounded response for clients whose network buffers the stream.
+        if ([request.query isEqual:@"once=1"])
+            return respond(client, 200, @"application/json", json([self snapshot]));
+        return [self subscribe:client peer:peer];
+    }
     if ([path isEqual:@"/artwork"]) {
         NSString *type = nil;
         NSData *image = [_music artwork:request.query contentType:&type];

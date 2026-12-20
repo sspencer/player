@@ -245,6 +245,13 @@ function run(argv) {
         data.shuffle = running && m.shuffleEnabled();
         data.repeat = running ? m.songRepeat() : "off";
       } catch (e) {}
+      // Music has its own gain and mute, independent of the Mac output.
+      if (running) {
+        try {
+          data.musicVolume = m.soundVolume();
+          data.musicMuted = m.mute();
+        } catch (e) {}
+      }
       data.nextUp = nextUp(m, song, data);
       try {
         var app = Application.currentApplication();

@@ -120,7 +120,9 @@ settings.
 The timeline and Mac system volume sliders work the same way. Click or tap
 the bar to jump to a value, or drag the handle to preview a value and release
 to apply it. With a slider focused, the arrow keys adjust playback by one
-second or volume by one percentage point.
+second or volume by one percentage point. The slider controls the Mac’s
+output. The separate Music readout shows the volume and mute setting
+inside the Music app, which can change independently.
 
 The buttons control playback, skipping, shuffle, repeat, mute, and full
 screen where supported.
@@ -542,7 +544,7 @@ includes the playback fields below, the track ID, shuffle and repeat modes,
 and system volume and mute status when available. Up to 16 streams share
 each snapshot. Music announces track and playback changes with a system
 notification, and the server sends a snapshot as soon as one arrives.
-Commands also trigger an immediate update. A check every five seconds
+Commands also trigger an immediate update. A check every two seconds
 catches other changes, such as system volume, shuffle, or seeking in Music.
 Clients advance the position between snapshots. The server stops checking
 once all listeners disconnect.
@@ -552,7 +554,13 @@ curl -N http://127.0.0.1:8888/events
 ```
 
 The web player reads the stream with `fetch` so it can supply the bearer
-header. It reconnects automatically if the connection drops.
+header. The Linux artwork remote uses the same page. If the stream ends
+or six seconds pass without a complete update, both can fetch the same
+snapshot as JSON from `/events?once=1` every two seconds. Returning to
+the page retries streaming.
+
+`volume` and `muted` describe system output. `musicVolume` and
+`musicMuted` describe Music’s own controls when available.
 
 The `nextUp` field is either `null` or an object with `name`, `artist`, and
 `source` (`queue`, `playlist`, or `repeat`). Reading it never advances playback.
@@ -561,7 +569,7 @@ The `nextUp` field is either `null` or an object with `name`, `artist`, and
 
 The browser compares its build fingerprint with the `X-Player-Version`
 response header on each connection to `/events` and with `uiVersion` in
-each snapshot. If the stream goes silent for 15 seconds, it reconnects.
+each snapshot.
 
 When the versions differ, an **Update** button appears beside **Player**.
 On small screens, look for the refresh icon in the upper left. Click it to

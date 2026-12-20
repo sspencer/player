@@ -13,7 +13,7 @@ import (
 	lip "charm.land/lipgloss/v2"
 )
 
-const sample = `{"state":"paused","track":{"name":"Night Drive","artist":"Test","album":"Afterglow","duration":200},"position":42.5,"volume":25,"repeat":"off","shuffle":true}`
+const sample = `{"state":"paused","track":{"name":"Night Drive","artist":"Test","album":"Afterglow","duration":200},"position":42.5,"volume":25,"musicVolume":82,"repeat":"off","shuffle":true}`
 
 func TestRemote(t *testing.T) {
 	requests := make(chan string, 1)
@@ -67,7 +67,7 @@ func TestViewAndSeekBounds(t *testing.T) {
 		for _, h := range []int{10, 18, 24} {
 			m.width, m.height = w, h
 			s := m.View().Content
-			if strings.Contains(s, "\033[2J") || lip.Width(s) > w || lip.Height(s) > h {
+			if !strings.Contains(s, "Music 82%") || strings.Contains(s, "\033[2J") || lip.Width(s) > w || lip.Height(s) > h {
 				t.Errorf("bad layout at %dx%d: %q", w, h, s)
 			}
 		}

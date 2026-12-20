@@ -33,6 +33,8 @@ export interface Snapshot extends Playback {
   nextUp?: NextUp | null;
   volume?: number;
   muted?: boolean;
+  musicVolume?: number;
+  musicMuted?: boolean;
   error?: string;
 }
 
@@ -215,7 +217,7 @@ export function subscribe(
   async function connect() {
     while (!signal.aborted) {
       try {
-        // The server sends a snapshot at least every five seconds.
+        // The server sends a snapshot about every two seconds.
         const response = await send("/events", "GET", signal, 15_000);
         if (response.statusCode !== 200) throw failure(response.statusCode ?? 0, await readAll(response));
         response.setEncoding("utf8");

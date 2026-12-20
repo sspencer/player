@@ -12,11 +12,12 @@ import (
 )
 
 type snapshot struct {
-	State, Repeat  string
-	Position       float64
-	Shuffle, Muted bool
-	Volume         *int
-	Track          *struct {
+	State, Repeat       string
+	Position            float64
+	Shuffle, Muted      bool
+	Volume, MusicVolume *int
+	MusicMuted          bool
+	Track               *struct {
 		Name, Artist, Album string
 		Duration            float64
 	}

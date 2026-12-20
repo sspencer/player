@@ -10,6 +10,7 @@ static NSData *bytes(NSString *s) {
 
 @interface FakeMusic : Music
 @property(nonatomic) NSUInteger calls;
+@property(nonatomic, copy) NSDictionary *playback;
 @property(nonatomic, copy) NSString *cover;
 @property(nonatomic) BOOL fail;
 @end
@@ -18,6 +19,8 @@ static NSData *bytes(NSString *s) {
 - (NSData *)run:(NSString *)action value:(NSInteger)value {
     self.calls++;
     if (_fail) return nil;
+    if ([action isEqual:@"events"] && _playback)
+        return [NSJSONSerialization dataWithJSONObject:_playback options:0 error:nil];
     if ([action isEqual:@"playlist/play"] && value == 99)
         return bytes(@"{\"error\":\"Playlist is empty\",\"code\":\"playlist_empty\"}");
     if ([action isEqual:@"library"]) {
@@ -153,7 +156,7 @@ static void testAuth(void) {
         assert([response containsString:@"401 Unauthorized"] && [response containsString:@"WWW-Authenticate: Bearer"]);
         assert(![response containsString:@"Secret"]);
     }
-    for (NSString *target in @[@"/events", @"/search?q=abc", @"/thumbnail?id=1", @"/track/play?id=1", @"/album", @"/playlists", @"/playlist/play?id=42", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5", @"/lyrics", @"/album/play?id=1"])
+    for (NSString *target in @[@"/events", @"/events?once=1", @"/search?q=abc", @"/thumbnail?id=1", @"/track/play?id=1", @"/album", @"/playlists", @"/playlist/play?id=42", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5", @"/lyrics", @"/album/play?id=1"])
         assert([get(s, target) containsString:@"401 Unauthorized"]);
     assert([exchange(s, @"GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\n") containsString:@"400 Bad Request"]);
     NSString *forbidden = exchange(s, @"GET /play HTTP/1.1\r\nSec-Fetch-Site: same-site\r\n\r\n");
@@ -274,11 +277,28 @@ static void testEvents(void) {
         NSDictionary *event = [NSJSONSerialization JSONObjectWithData:payload options:0 error:nil];
         NSString *version = event[@"uiVersion"];
         assert(version.length && [html hasSuffix:[page stringByReplacingOccurrencesOfString:@"__UI_VERSION__" withString:version]]);
-        close(streams[i]);
     }
-    [s publish];
+    // Simulate a change in Music with no command from any remote.
+    music.playback = @{@"state":@"paused", @"position":@32, @"volume":@23, @"muted":@YES,
+                       @"musicVolume":@82, @"musicMuted":@NO, @"shuffle":@YES, @"repeat":@"one"};
     [s publish];
     assert(music.calls == 2);
+    NSDictionary *expected = body(get(s, @"/events?once=1"));
+    for (NSString *key in music.playback) assert([expected[key] isEqual:music.playback[key]]);
+    for (int i=0; i<16; i++) {
+        NSString *frame = receive(streams[i]);
+        assert([frame hasPrefix:@"data: "]);
+        NSData *payload = bytes([frame substringFromIndex:6]);
+        assert([[NSJSONSerialization JSONObjectWithData:payload options:0 error:nil] isEqual:expected]);
+        close(streams[i]);
+    }
+    music.playback = nil;
+    [s publish];
+    [s publish];
+    assert(music.calls == 4);
+    NSDictionary *once = body(get(s, @"/events?once=1"));
+    assert([once[@"action"] isEqual:@"events"] && [once[@"uiVersion"] isEqual:@PLAYER_BUILD_ID]);
+    assert(music.calls == 5);
 }
 
 // The handler counts calls in its own scope, which shows whether a request

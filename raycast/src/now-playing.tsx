@@ -197,6 +197,13 @@ function Metadata({ snapshot, elapsed }: { snapshot: Snapshot; elapsed: number |
           icon={snapshot.muted ? Icon.SpeakerOff : Icon.SpeakerOn}
         />
       ) : null}
+      {typeof snapshot.musicVolume === "number" ? (
+        <Detail.Metadata.Label
+          title="Music Volume"
+          text={snapshot.musicMuted ? `Muted (${snapshot.musicVolume}%)` : `${snapshot.musicVolume}%`}
+          icon={snapshot.musicMuted ? Icon.SpeakerOff : Icon.SpeakerOn}
+        />
+      ) : null}
       {snapshot.nextUp ? (
         <>
           <Detail.Metadata.Separator />
