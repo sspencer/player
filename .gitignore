@@ -1,4 +1,5 @@
 player
+/client/player-remote
 player_test
 *.p12
 *.pfx

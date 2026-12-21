@@ -3,9 +3,9 @@ CFLAGS ?= -O2 -g
 CPPFLAGS += $(shell pkg-config --cflags $(PKGS))
 LDLIBS += $(shell pkg-config --libs $(PKGS))
 
-player: main.c artwork.css cover.js
+player-remote: main.c artwork.css cover.js
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c23 -Wall -Wextra $< $(LDFLAGS) $(LDLIBS) -o $@
 
 .PHONY: clean
 clean:
-	$(RM) player
+	$(RM) player-remote player
