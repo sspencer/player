@@ -278,6 +278,9 @@ static void testEvents(void) {
         NSString *version = event[@"uiVersion"];
         assert(version.length && [html hasSuffix:[page stringByReplacingOccurrencesOfString:@"__UI_VERSION__" withString:version]]);
     }
+    [s heartbeat];
+    assert(music.calls == 1);
+    for (int i=0; i<16; i++) assert([receive(streams[i]) isEqual:@": heartbeat\n\n"]);
     // Simulate a change in Music with no command from any remote.
     music.playback = @{@"state":@"paused", @"position":@32, @"volume":@23, @"muted":@YES,
                        @"musicVolume":@82, @"musicMuted":@NO, @"shuffle":@YES, @"repeat":@"one"};
@@ -293,12 +296,13 @@ static void testEvents(void) {
         close(streams[i]);
     }
     music.playback = nil;
+    // A heartbeat retires disconnected streams without another Music query.
+    [s heartbeat];
     [s publish];
-    [s publish];
-    assert(music.calls == 4);
+    assert(music.calls == 3);
     NSDictionary *once = body(get(s, @"/events?once=1"));
     assert([once[@"action"] isEqual:@"events"] && [once[@"uiVersion"] isEqual:@PLAYER_BUILD_ID]);
-    assert(music.calls == 5);
+    assert(music.calls == 4);
 }
 
 // The handler counts calls in its own scope, which shows whether a request

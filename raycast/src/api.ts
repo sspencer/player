@@ -217,7 +217,7 @@ export function subscribe(
   async function connect() {
     while (!signal.aborted) {
       try {
-        // The server sends a snapshot about every two seconds.
+        // Heartbeat comments keep the socket active between snapshots.
         const response = await send("/events", "GET", signal, 15_000);
         if (response.statusCode !== 200) throw failure(response.statusCode ?? 0, await readAll(response));
         response.setEncoding("utf8");

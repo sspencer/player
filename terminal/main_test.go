@@ -23,7 +23,7 @@ func TestRemote(t *testing.T) {
 			return
 		}
 		if r.Method == "GET" && r.URL.Path == "/events" {
-			fmt.Fprintf(w, ": heartbeat\n\ndata: %s\n\ndata: {\"state\":\"stopped\",\"track\":null}\n\n", sample)
+			fmt.Fprintf(w, ": heartbeat\n\ndata: %s\n\n: heartbeat\n\ndata: {\"state\":\"stopped\",\"track\":null}\n\n", sample)
 			return
 		}
 		requests <- r.Method + " " + r.RequestURI

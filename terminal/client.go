@@ -61,7 +61,7 @@ func (c client) command(ctx context.Context, path string) error {
 	return err
 }
 
-// Player sends a complete snapshot on one data line about every two seconds.
+// Heartbeats keep the connection alive between snapshots without changing playback.
 // Cancel a silent connection too, e.g. when the Mac goes to sleep.
 func (c client) stream(ctx context.Context, send func(snapshot)) error {
 	ctx, cancel := context.WithCancel(ctx)
@@ -74,8 +74,14 @@ func (c client) stream(ctx context.Context, send func(snapshot)) error {
 	}
 	defer body.Close()
 	scanner := bufio.NewScanner(body)
+	received := false
 	for scanner.Scan() {
-		line, ok := strings.CutPrefix(scanner.Text(), "data:")
+		text := scanner.Text()
+		if received && text == ": heartbeat" {
+			timer.Reset(15 * time.Second)
+			continue
+		}
+		line, ok := strings.CutPrefix(text, "data:")
 		if !ok {
 			continue
 		}
@@ -84,6 +90,7 @@ func (c client) stream(ctx context.Context, send func(snapshot)) error {
 			return fmt.Errorf("no playback data")
 		}
 		timer.Reset(15 * time.Second)
+		received = true
 		send(s)
 	}
 	if err := scanner.Err(); err != nil {

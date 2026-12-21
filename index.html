@@ -1586,7 +1586,7 @@ async function connect() {
     const abort=()=>attempt.abort();
     session.signal.addEventListener('abort',abort);
     // Web views and proxies can buffer an open response indefinitely.
-    // Only a complete snapshot counts as evidence that streaming works.
+    // Require the initial snapshot before accepting keepalives.
     let timeout=setTimeout(abort,6000);
     try {
       const response=await request(poll?'/events?once=1':'/events','GET',attempt.signal);
@@ -1602,7 +1602,7 @@ async function connect() {
         setRemoteMedia(response.headers.get('X-Player-Remote')==='yes');
         const reader=response.body.getReader();
         const decoder=new TextDecoder();
-        let pending='';
+        let pending='', received=false;
         while(true) {
           const {value,done}=await reader.read();
           if(done || attempt.signal.aborted) throw Error();
@@ -1610,8 +1610,10 @@ async function connect() {
           const frames=pending.split(/\r?\n\r?\n/);
           pending=frames.pop();
           for(const frame of frames) {
-            if(!frame.startsWith('data:')) continue;
-            applySnapshot(JSON.parse(frame.slice(5)));
+            if(frame.startsWith('data:')) {
+              applySnapshot(JSON.parse(frame.slice(5)));
+              received=true;
+            } else if(!received || frame!==': heartbeat') continue;
             clearTimeout(timeout);
             timeout=setTimeout(abort,6000);
           }

@@ -206,7 +206,9 @@ static BOOL remotePeer(NSString *peer) {
     NSDictionary *_info;
     NSTimeInterval _started;
     NSMutableArray<Connection *> *_streams;
-    dispatch_source_t _timer;
+    AudioOutput *_output;
+    dispatch_source_t _timer, _heartbeat;
+    BOOL _refreshPending;
 }
 
 - (instancetype)initWithSettings:(Settings *)settings music:(Music *)music {
@@ -229,16 +231,17 @@ static BOOL remotePeer(NSString *peer) {
 
 - (void)dealloc {
     if (_timer) dispatch_source_cancel(_timer);
+    if (_heartbeat) dispatch_source_cancel(_heartbeat);
 }
 
-// Music's notifications cover track and play state changes. The slower poll
-// catches the rest, such as system volume, shuffle, and seeking in Music.
-// Clients advance the position between snapshots on their own.
+// The periodic snapshot catches missed notifications and changes like
+// manual seeks and shuffle in Music. Clients advance the clock locally.
 - (void)refreshAfter:(int64_t)delay {
     @synchronized (_streams) {
-        if (_timer && _streams.count)
-            dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, delay),
-                                      2*NSEC_PER_SEC, 50*NSEC_PER_MSEC);
+        if (!_streams.count || !_timer || (delay && _refreshPending)) return;
+        _refreshPending = YES;
+        dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, delay),
+                                  15*NSEC_PER_SEC, 50*NSEC_PER_MSEC);
     }
 }
 
@@ -246,9 +249,14 @@ static BOOL remotePeer(NSString *peer) {
     [self refreshAfter:0];
 }
 
-// Music can post several notifications for one change. Coalesce them.
+// Batch bursts without postponing the first update during a long volume drag.
 - (void)musicChanged {
     [self refreshAfter:150*NSEC_PER_MSEC];
+}
+
+- (void)observeAudioOutput {
+    __weak Server *weakSelf = self;
+    _output = [[AudioOutput alloc] initWithChangeHandler:^{ [weakSelf musicChanged]; }];
 }
 
 - (void)observe:(NSString *)name {
@@ -266,6 +274,9 @@ static BOOL remotePeer(NSString *peer) {
             uiVersion, remotePeer(peer) ? @"yes" : @"no"]);
         if (![client stream:head]) return 503;
         [_streams addObject:client];
+        if (_heartbeat && _streams.count == 1)
+            dispatch_source_set_timer(_heartbeat, dispatch_time(DISPATCH_TIME_NOW, 2*NSEC_PER_SEC),
+                                      2*NSEC_PER_SEC, 100*NSEC_PER_MSEC);
     }
     [self refresh];
     return 200;
@@ -279,16 +290,30 @@ static BOOL remotePeer(NSString *peer) {
 }
 
 - (void)publish {
-    @synchronized (_streams) { if (!_streams.count) return; }
+    @synchronized (_streams) {
+        _refreshPending = NO;
+        if (!_streams.count) return;
+    }
     NSDictionary *snapshot = [self snapshot];
     NSMutableData *frame = [utf8(@"data: ") mutableCopy];
     [frame appendData:json(snapshot)];
     [frame appendBytes:"\n" length:1];
+    [self broadcast:frame];
+}
+
+- (void)heartbeat {
+    [self broadcast:utf8(@": heartbeat\n\n")];
+}
+
+- (void)broadcast:(NSData *)frame {
     @synchronized (_streams) {
         for (Connection *client in _streams.copy)
             if (![client stream:frame]) [_streams removeObject:client];
-        if (_timer && !_streams.count)
+        if (_timer && !_streams.count) {
             dispatch_source_set_timer(_timer, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
+            dispatch_source_set_timer(_heartbeat, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
+            _refreshPending = NO;
+        }
     }
 }
 
@@ -402,10 +427,16 @@ static BOOL remotePeer(NSString *peer) {
 - (int)serve {
     dispatch_queue_t workers = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     dispatch_semaphore_t slots = dispatch_semaphore_create(16);
-    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, workers);
+    // Serialize heartbeats with snapshots so a stuck Music query cannot
+    // masquerade as a healthy stream.
+    dispatch_queue_t events = dispatch_queue_create("player.events", DISPATCH_QUEUE_SERIAL);
+    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, events);
+    _heartbeat = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, events);
     __weak Server *weakSelf = self;
     dispatch_source_set_event_handler(_timer, ^{ @autoreleasepool { [weakSelf publish]; } });
+    dispatch_source_set_event_handler(_heartbeat, ^{ @autoreleasepool { [weakSelf heartbeat]; } });
     dispatch_activate(_timer);
+    dispatch_activate(_heartbeat);
     if (_settings.tls) {
         return [Connection listenTLS:_settings handler:^(Connection *client, NSString *peer) {
             [self handleConnection:client peer:peer];

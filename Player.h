@@ -29,14 +29,20 @@
 - (NSData *)artwork:(NSString *)query contentType:(NSString **)mime;
 @end
 
+// Follow the Mac's default output device on the main queue.
+@interface AudioOutput : NSObject
+- (instancetype)initWithChangeHandler:(dispatch_block_t)changed;
+@end
+
 @interface Server : NSObject
 - (instancetype)initWithSettings:(Settings *)settings music:(Music *)music;
 - (int)serve;
 - (void)handle:(int)fd peer:(NSString *)peer;
 - (void)publish;
-// Push an update when a distributed notification arrives. Notifications are
-// delivered on the main thread, which must run its run loop.
+- (void)heartbeat;
+// Install both observers on the main thread and run its run loop.
 - (void)observe:(NSString *)name;
+- (void)observeAudioOutput;
 - (void)musicChanged;
 @end
 

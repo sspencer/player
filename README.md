@@ -542,12 +542,17 @@ curl -X POST 'http://127.0.0.1:8888/playlist/play?id=42'
 `/events` sends a JSON snapshot in each server-sent event. The snapshot
 includes the playback fields below, the track ID, shuffle and repeat modes,
 and system volume and mute status when available. Up to 16 streams share
-each snapshot. Music announces track and playback changes with a system
-notification, and the server sends a snapshot as soon as one arrives.
-Commands also trigger an immediate update. A check every two seconds
-catches other changes, such as system volume, shuffle, or seeking in Music.
-Clients advance the position between snapshots. The server stops checking
-once all listeners disconnect.
+each snapshot. The server listens for track and playback changes from Music
+and for volume, mute, and default output device changes from Core Audio.
+It batches notifications for 150 ms. Player commands trigger an immediate
+update.
+
+While clients are connected, the server checks Music every 15 seconds
+to catch missed notifications and changes Music may leave unannounced,
+such as manual seeks, shuffle, repeat, and its own volume slider. Clients
+advance the playback position locally between snapshots. A `: heartbeat`
+comment every two seconds keeps the stream active without querying Music.
+Both timers stop when the last client disconnects.
 
 ```sh
 curl -N http://127.0.0.1:8888/events
@@ -555,9 +560,10 @@ curl -N http://127.0.0.1:8888/events
 
 The web player reads the stream with `fetch` so it can supply the bearer
 header. The Linux artwork remote uses the same page. If the stream ends
-or six seconds pass without a complete update, both can fetch the same
-snapshot as JSON from `/events?once=1` every two seconds. Returning to
-the page retries streaming.
+or the first snapshot takes longer than six seconds, both can fetch the
+same snapshot as JSON from `/events?once=1` every two seconds. After the
+first snapshot, six seconds without a snapshot or heartbeat triggers
+the same fallback. Returning to the page retries streaming.
 
 `volume` and `muted` describe system output. `musicVolume` and
 `musicMuted` describe Music’s own controls when available.

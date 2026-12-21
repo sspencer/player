@@ -18,6 +18,7 @@ int main(void) {
         // notification, which only arrives on the main run loop. Receiving
         // it needs no Automation permission. Serve on another thread.
         [server observe:@"com.apple.Music.playerInfo"];
+        [server observeAudioOutput];
         [NSThread detachNewThreadWithBlock:^{ exit([server serve]); }];
         [NSRunLoop.mainRunLoop addPort:NSMachPort.port forMode:NSDefaultRunLoopMode];
         [NSRunLoop.mainRunLoop run];
