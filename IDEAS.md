@@ -38,6 +38,8 @@ Numbers stay fixed so ideas can be referenced by number.
 - [ ] **13.** Add library search and playlists to the terminal remote.
 - [x] **14.** Build a Raycast extension with now playing in the menu bar and commands
   for playback and search, plus an Alfred workflow with controls and now playing.
+- [x] **16.** Build Mac and Linux desktop clients that share the Artwork view,
+  controls, and server address format in `~/.config/player/client.cfg`.
 
 ## Project health
 

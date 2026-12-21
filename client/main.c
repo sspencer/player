@@ -11,33 +11,10 @@ static const char css[] = {
     , 0
 };
 
-// Use the server's own deck selector so the cover, backdrop and controls
-// follow the same initialization path as the web remote.
-static const char setup[] =
-    "document.querySelector('#deckMenu [value=artwork]').click();"
-    "window.addEventListener('keydown', e => {"
-    "  if (e.key === 'Escape' && document.querySelector('#library[open]')) {"
-    "    e.preventDefault(); document.getElementById('library').close(); return;"
-    "  }"
-    "  if (!e.target.matches('input, textarea') && /^[1-5]$/.test(e.key)) e.stopImmediatePropagation();"
-    "}, true);"
-    "for (const row of document.querySelectorAll('#keys dt')) {"
-    "  if (row.textContent.startsWith('1')) { row.nextElementSibling.remove(); row.remove(); }"
-    "}"
-    "const fullButton = document.getElementById('expand');"
-    "fullButton.hidden = false;"
-    "fullButton.onclick = () => window.webkit.messageHandlers.fullscreen.postMessage(null);"
-    "{"
-    "  let active;"
-    "  const report = () => {"
-    "    const playing = document.body.classList.contains('playing');"
-    "    if (playing === active) return;"
-    "    active = playing;"
-    "    window.webkit.messageHandlers.playing.postMessage(playing);"
-    "  };"
-    "  new MutationObserver(report).observe(document.body, {attributes: true, attributeFilter: ['class']});"
-    "  report();"
-    "}";
+static const char setup[] = {
+#embed "setup.js"
+    , 0
+};
 
 typedef enum {
     INHIBIT_NONE,
@@ -184,9 +161,7 @@ static void set_inhibit(gboolean active) {
 }
 
 static void sync_button(void) {
-    const char *script = fullscreen
-        ? "icon($('expand'),'closeFull'); label($('expand'),'Exit full screen');"
-        : "icon($('expand'),'openFull'); label($('expand'),'Full screen');";
+    const char *script = fullscreen ? "setPlayerFullscreen(true)" : "setPlayerFullscreen(false)";
     webkit_web_view_evaluate_javascript(view, script, -1, NULL, NULL, NULL, NULL, NULL);
 }
 
@@ -263,7 +238,7 @@ int main(int argc, char **argv) {
     g_autoptr(GOptionContext) args = g_option_context_new("[URL]");
     g_option_context_add_main_entries(args, options, NULL);
     g_option_context_set_summary(args, "Priority: --url or positional URL, PLAYER_URL, "
-                                       "$XDG_CONFIG_HOME/player/client-url, http://127.0.0.1:8888");
+                                       "$XDG_CONFIG_HOME/player/client.cfg, http://127.0.0.1:8888");
     g_autoptr(GError) error = NULL;
     if (!g_option_context_parse(args, &argc, &argv, &error)) {
         g_printerr("%s\n", error->message);
@@ -279,7 +254,19 @@ int main(int argc, char **argv) {
     if (!url) {
         url = g_getenv("PLAYER_URL");
         if (!url || !*url) {
-            g_autofree char *path = g_build_filename(g_get_user_config_dir(), "player", "client-url", NULL);
+            g_autofree char *path = g_build_filename(g_get_user_config_dir(), "player", "client.cfg", NULL);
+            // Upgrade the original single-URL file without replacing a newer config.
+            if (!g_file_test(path, G_FILE_TEST_EXISTS)) {
+                g_autofree char *old = g_build_filename(g_get_user_config_dir(), "player", "client-url", NULL);
+                if (g_file_test(old, G_FILE_TEST_IS_REGULAR)) {
+                    g_autoptr(GFile) source = g_file_new_for_path(old);
+                    g_autoptr(GFile) target = g_file_new_for_path(path);
+                    if (!g_file_move(source, target, G_FILE_COPY_NONE, NULL, NULL, NULL, &error)) {
+                        g_printerr("Cannot rename client-url to client.cfg: %s\n", error->message);
+                        return 2;
+                    }
+                }
+            }
             if (g_file_get_contents(path, &saved, NULL, &error))
                 url = g_strstrip(saved);
             else if (g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT))

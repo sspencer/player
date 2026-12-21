@@ -1,5 +1,8 @@
 player
 /client/player-remote
+/client/player-client
+/client/Player Client.app/
+/client/Player.iconset/
 player_test
 *.p12
 *.pfx

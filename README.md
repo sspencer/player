@@ -53,39 +53,66 @@ commands. Press **Ctrl+C** in the server terminal to stop `player`.
 
 Use `./player --version` to print the version or `./player --help` to list options.
 
-## Linux artwork remote
+## Desktop artwork clients
 
-The [Linux client](client/) runs as `player-remote` and opens in a borderless,
-tiling window in Artwork mode. The C app uses GTK 3 and WebKitGTK to
-display the HTTP interface served by the Mac. It
-needs a C23 compiler with `#embed` support (GCC 15 or newer), Make,
+The [Mac and Linux clients](client/) open in Artwork mode with the same
+borderless layout, keyboard shortcuts, and cover handling. Both use WebKit to
+display the page served by the Mac. Audio stays on the server. The clients
+keep the display awake during playback and retry failed connections.
+
+### Mac
+
+Build with the macOS Command Line Tools from the repository root.
+
+```sh
+make client
+open "client/Player Client.app"
+```
+
+You can copy the app to Applications. To use a different server for one
+launch, run `open "client/Player Client.app" --args https://mini.local:8888`.
+Use **Option-drag** anywhere to move the window, **⌘M** to minimize,
+**⌘W** to close, and **⌘Q** to quit.
+
+### Linux
+
+Install a C23 compiler with `#embed` support (GCC 15 or newer), Make,
 pkg-config, and the development files for `gtk+-3.0` and `webkit2gtk-4.1`.
-
-Build on Linux and replace the example address with your Mac's address.
+Replace the example address with your Mac's address.
 
 ```sh
 make -C client
-./client/player-remote http://mac-mini.local:8888
+./client/player-client http://mac-mini.local:8888
 ```
 
-If you're upgrading, run `make -C client clean` before building to remove
-the old `client/player` binary. Update any launchers to use `player-remote`.
-The Mac server still runs as `player`.
+When upgrading from `player` or `player-remote`, run `make -C client clean`
+before building and update launchers to use `player-client`. The first time
+the Linux client looks for a saved address, it renames `client-url` to
+`client.cfg` if the new file doesn't already exist.
 
-The client uses the first available address in this order.
+### Server address and controls
 
-1. `./client/player-remote --url https://mini.local:8888` or a positional URL
+Save a single URL on one line in `~/.config/player/client.cfg`, for example
+`https://mini.local:8888`. This file is separate from the server's
+`config.ini`. Both clients use the first available address in this order.
+
+1. A positional URL or `--url URL` (also `-u URL`)
 2. The `PLAYER_URL` environment variable
-3. A single URL on one line in `~/.config/player/client-url` (relative to
-   `$XDG_CONFIG_HOME` if set)
+3. `$XDG_CONFIG_HOME/player/client.cfg`, defaulting to `~/.config/player/client.cfg`
 4. `http://127.0.0.1:8888`
 
-Run `./client/player-remote --print-url` to check the address without opening a window.
-For HTTPS, Linux must trust the certificate issuer.
-If the server requires a token, enter it in
-the app each time you launch it. Use a trusted network or HTTPS.
-The app needs the web interface from the Mac server, including its
-Artwork mode. Audio stays on the Mac.
+Check the resolved address without opening a window.
+
+```sh
+# macOS
+"client/Player Client.app/Contents/MacOS/player-client" --print-url
+# Linux
+./client/player-client --print-url
+```
+
+For HTTPS, the client computer must trust the certificate issuer.
+If the server requires a token, enter it in the app each time you launch.
+Use a trusted network or HTTPS.
 
 Press **/** to search, **P** for playlists, **H** for shortcuts,
 **F** or **F11** to toggle fullscreen, and **Ctrl+Q** to quit.
@@ -564,7 +591,7 @@ curl -N http://127.0.0.1:8888/events
 ```
 
 The web player reads the stream with `fetch` so it can supply the bearer
-header. The Linux artwork remote uses the same page. If the stream ends
+header. Both desktop clients use the same page. If the stream ends
 or the first snapshot takes longer than six seconds, both can fetch the
 same snapshot as JSON from `/events?once=1` every two seconds. After the
 first snapshot, six seconds without a snapshot or heartbeat triggers
@@ -658,7 +685,9 @@ The tests use stand-ins for macOS automation, so they leave playback and
 volume unchanged. The worker tests run a small script that never contacts
 Music. With mkcert installed, `make test-https` also checks a live
 loopback server with a disposable certificate and reads the event stream.
-Run `make clean` to remove the compiled binaries.
+Run `make -C client test` to build the desktop client and check URL resolution
+on macOS or Linux. Use `make -C client clean` to remove the desktop build
+and `make clean` to remove the server build.
 
 [GitHub Actions](.github/workflows/test.yml) runs `make`, `make test`, and
 `make test-https` on a macOS runner for every push to `master` and every pull

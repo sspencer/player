@@ -35,6 +35,8 @@ jobs:
         run: make
       - name: Unit tests
         run: make test
+      - name: Build and test Player Client.app
+        run: make -C client test
       - name: Install mkcert
         run: brew install mkcert
       - name: HTTPS integration test

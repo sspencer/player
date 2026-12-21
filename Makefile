@@ -22,6 +22,9 @@ test: Tests.m $(INPUTS)
 	$(OBJC) $(OBJCFLAGS) $(VERSION_FLAG) Tests.m $(SOURCES) $(FRAMEWORKS) -o player_test
 	./player_test
 
+client:
+	$(MAKE) -C client
+
 clean:
 	rm -f player player.tmp player_test player_https_test Player.alfredworkflow
 
@@ -36,4 +39,4 @@ test-https: $(INPUTS)
 	$(OBJC) $(OBJCFLAGS) $(VERSION_FLAG) main.m $(SOURCES) $(FRAMEWORKS) -o player_https_test
 	sh tests/https.sh ./player_https_test
 
-.PHONY: run watch test test-https clean alfred
+.PHONY: client run watch test test-https clean alfred
