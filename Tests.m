@@ -137,6 +137,17 @@ static void testAuth(void) {
     Server *s = [[Server alloc] initWithSettings:parse(@[@"-t",@"Secret"], @{}) music:music];
     NSString *html = get(s, @"/");
     assert([html containsString:@"data-ui-version="] && ![html containsString:@"__UI_VERSION__"]);
+    NSString *desktop = get(s, @"/client");
+    assert([desktop hasPrefix:@"HTTP/1.1 200 OK"] && [desktop containsString:@"Content-Type: text/html"]);
+    assert([desktop containsString:@"Cache-Control: no-store"]);
+    assert([desktop containsString:@"data-ui-version=\"" PLAYER_BUILD_ID "\""]);
+    assert(![desktop containsString:@"__UI_VERSION__"]);
+    for (NSString *path in @[@"web/artwork.css", @"web/client.js", @"web/cover.js"]) {
+        NSString *asset = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+        assert(asset.length && [desktop containsString:asset] && ![html containsString:asset]);
+    }
+    assert([exchange(s, @"POST /client HTTP/1.1\r\n\r\n") containsString:@"401 Unauthorized"]);
+    assert([get(s, @"/client?token=Secret") containsString:@"401 Unauthorized"]);
     assert([body(get(s, @"/manifest.webmanifest"))[@"display"] isEqual:@"standalone"]);
     assert([get(s, @"/sw.js") containsString:@"text/javascript"]);
     assert([exchange(s, @"POST /sw.js HTTP/1.1\r\n\r\n") containsString:@"401 Unauthorized"]);

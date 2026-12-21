@@ -637,7 +637,7 @@ body:has(#library[open]){overflow:hidden}
    <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Volume up or down 5%</dd>
    <dt><kbd>M</kbd></dt><dd>Mute or unmute</dd>
    <dt><kbd>S</kbd> <kbd>R</kbd></dt><dd>Shuffle, repeat</dd>
-   <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Vinyl, Cassette, CD, Artwork, Cinema</dd>
+   <dt class="deckKeys"><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Vinyl, Cassette, CD, Artwork, Cinema</dd>
    <dt><kbd>T</kbd></dt><dd>Album track list</dd>
    <dt><kbd>L</kbd></dt><dd>Lyrics, when the song has them</dd>
    <dt><kbd>/</kbd></dt><dd>Search library</dd>
@@ -659,6 +659,7 @@ body:has(#library[open]){overflow:hidden}
 </dialog>
 <script>
 'use strict';
+const desktop = location.pathname==='/client';
 const $ = id => document.getElementById(id);
 const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 const seek = $('seek'), volume = $('volume'), login = $('login');
@@ -706,7 +707,10 @@ function fitDeckMenu() {
 window.addEventListener('resize',fitDeckMenu);
 preference('deck',decks.map(button=>button.value));
 function chooseDeck(deck) {
-  save('deck',deck);
+  if(desktop) {
+    if(deck!=='artwork') return;
+    document.body.dataset.deck=deck;
+  } else save('deck',deck);
   if(coverUrl) displayCover();
   for(const button of decks) {
     button.setAttribute('aria-checked',String(button.value===deck));
@@ -1319,7 +1323,7 @@ async function loadCover(id,signal,attempt=0) {
   let url;
   try {
     const path=id==null?'/artwork':'/artwork?id='+encodeURIComponent(id);
-    const response=await request(path,'GET',signal);
+    const response=await (desktop ? desktopArtwork(path,signal) : request(path,'GET',signal));
     if(!response.ok || !response.headers.get('content-type')?.startsWith('image/'))
       throw Error('Cover unavailable');
     url=URL.createObjectURL(await response.blob());
@@ -1568,8 +1572,19 @@ function askForToken() {
 }
 const uiVersion=document.documentElement.dataset.uiVersion;
 $('refresh').onclick=()=>location.reload();
+let reloading=false;
 function checkVersion(version) {
-  if(version) $('refresh').hidden=version===uiVersion;
+  if(!version) return;
+  if(!desktop) { $('refresh').hidden=version===uiVersion; return; }
+  if(version===uiVersion || reloading) return;
+  // A stale proxy must not turn a mismatched snapshot into a reload loop.
+  const change=uiVersion+'>'+version;
+  try {
+    if(sessionStorage.getItem('player.reload')===change) return;
+    sessionStorage.setItem('player.reload',change);
+  } catch {}
+  reloading=true;
+  location.reload();
 }
 function applySnapshot(data) {
   login.close();
@@ -1848,8 +1863,8 @@ function setRemoteMedia(remote) {
   }
 }
 marble();
-chooseDeck(document.body.dataset.deck);
-if('serviceWorker' in navigator && window.isSecureContext)
+chooseDeck(desktop?'artwork':document.body.dataset.deck);
+if(!desktop && 'serviceWorker' in navigator && window.isSecureContext)
   navigator.serviceWorker.register('/sw.js').catch(error=>console.warn('Offline shell unavailable',error));
 window.addEventListener('pagehide',()=>stream?.abort());
 window.addEventListener('pageshow',()=>connect());

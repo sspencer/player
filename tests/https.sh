@@ -22,7 +22,7 @@ export HOME="$tmp"
 unset PLAYER_TLS_PASSWORD
 "$1" >"$tmp/log" &
 pid=$!
-for i in $(seq 1 50); do
+for _ in $(seq 1 50); do
     kill -0 "$pid" || exit 1
     if grep -q 'Listening on https://' "$tmp/log"; then break; fi
     sleep 0.1
@@ -33,6 +33,9 @@ request() {
 }
 request -f "$url/" >"$tmp/page"
 sed -E 's/data-ui-version="[a-f0-9]{64}"/data-ui-version="__UI_VERSION__"/' "$tmp/page" | cmp - index.html
+request -f "$url/client" >"$tmp/client"
+grep -q 'setPlayerFullscreen' "$tmp/client"
+grep -q 'function desktopArtwork' "$tmp/client"
 test "$(request -o /dev/null -w '%{http_code}' "$url/events")" = 401
 # The initial SSE comment arrives before Music supplies its first snapshot.
 request -N -H 'Authorization: Bearer test' "$url/events" 2>/dev/null | head -n 1 >"$tmp/first"

@@ -57,8 +57,13 @@ Use `./player --version` to print the version or `./player --help` to list optio
 
 The [Mac and Linux clients](client/) open in Artwork mode with the same
 borderless layout, keyboard shortcuts, and cover handling. Both use WebKit to
-display the page served by the Mac. Audio stays on the server. The clients
+load `/client` from the Player server. Audio stays on the server. The clients
 keep the display awake during playback and retry failed connections.
+
+To upgrade from a version that bundled the desktop interface, update the
+server first and rebuild each native client once. Keep the server address
+in `client.cfg` unchanged. The apps append `/client` automatically. Future
+interface changes only require rebuilding and restarting the server.
 
 ### Mac
 
@@ -417,10 +422,10 @@ install a root, use a certificate from a CA the device already trusts.
 
 Configure a token to require an `Authorization: Bearer <token>` header on
 every API endpoint, including `/events`, `/artwork`, `/album`, and `/info`.
-The page, manifest, icons, and service worker remain public so the app can
-open and ask for the token. `GET /health` is public too, so scripts and
-monitors can check that the server is up. The page keeps the token in memory until you
-reload or close it.
+Both pages (`/` and `/client`), the manifest, icons, and service worker
+remain public so the app can open and ask for the token. `GET /health` is
+public too, so scripts and monitors can check that the server is up. The
+page keeps the token in memory until you reload or close it.
 
 For example, generate a random token and start the server in the background
 on port 8888.
@@ -591,8 +596,8 @@ curl -N http://127.0.0.1:8888/events
 ```
 
 The web player reads the stream with `fetch` so it can supply the bearer
-header. Both desktop clients use the same page. If the stream ends
-or the first snapshot takes longer than six seconds, both can fetch the
+header. Both desktop clients use the same connection logic. If the stream
+ends or the first snapshot takes longer than six seconds, clients fetch the
 same snapshot as JSON from `/events?once=1` every two seconds. After the
 first snapshot, six seconds without a snapshot or heartbeat triggers
 the same fallback. Returning to the page retries streaming.
@@ -609,10 +614,13 @@ The browser compares its build fingerprint with the `X-Player-Version`
 response header on each connection to `/events` and with `uiVersion` in
 each snapshot.
 
-When the versions differ, an **Update** button appears beside **Player**.
-On small screens, look for the refresh icon in the upper left. Click it to
-reload the page. Music keeps playing on the Mac. If authentication is
-enabled, enter your token again after refreshing.
+When the versions differ, the regular web player (`/`) shows an **Update**
+button beside **Player**. On small screens, look for the refresh icon in
+the upper left. Click it to reload the page.
+
+The desktop interface (`/client`) reloads automatically on a version change.
+Music keeps playing on the Mac. If authentication is enabled, enter your
+token again after the refresh.
 
 The Makefile fingerprints the server sources, automation scripts, and web
 assets with SHA-256. Uncommitted edits count once the rebuilt server starts.
@@ -680,7 +688,11 @@ from artwork downloads.
 
 Run `make test` to check configuration, authentication, HTTP routing, SSE,
 seeking, volume handling, the worker pool, and change notifications.
-Rebuild with `make` after editing the page, scripts, or assets in `web/`.
+The server builds both pages from `index.html`. For `/client`, it includes
+`web/artwork.css`, `web/cover.js`, and `web/client.js` in the same response.
+The native apps handle the window, fullscreen, connection retries, and
+display sleep. Rebuild with `make` after editing the page, scripts, or assets
+in `web/`.
 The tests use stand-ins for macOS automation, so they leave playback and
 volume unchanged. The worker tests run a small script that never contacts
 Music. With mkcert installed, `make test-https` also checks a live

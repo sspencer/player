@@ -103,11 +103,6 @@ static void setupMenu(void) {
     NSApp.mainMenu = bar;
 }
 
-static NSString *resource(NSString *name) {
-    NSURL *url = [NSBundle.mainBundle URLForResource:name withExtension:nil];
-    return [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:NULL];
-}
-
 @interface PlayerClient : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler>
 @property(nonatomic) NSURL *server;
 @end
@@ -150,13 +145,6 @@ static NSString *resource(NSString *name) {
     WKUserContentController *content = config.userContentController;
     [content addScriptMessageHandler:self name:@"fullscreen"];
     [content addScriptMessageHandler:self name:@"playing"];
-    NSData *css = [NSJSONSerialization dataWithJSONObject:resource(@"artwork.css")
-                                                  options:NSJSONWritingFragmentsAllowed error:NULL];
-    NSString *style = [NSString stringWithFormat:@"document.head.appendChild(document.createElement('style')).textContent=%@;",
-        [[NSString alloc] initWithData:css encoding:NSUTF8StringEncoding]];
-    for (NSString *source in @[style, resource(@"setup.js"), resource(@"cover.js")])
-        [content addUserScript:[[WKUserScript alloc] initWithSource:source
-            injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
 
     NSView *root = _window.contentView;
     _view = [[WKWebView alloc] initWithFrame:root.bounds configuration:config];
@@ -182,7 +170,7 @@ static NSString *resource(NSString *name) {
 - (void)connect {
     _retry = NO;
     _view.hidden = YES;
-    [_view loadRequest:[NSURLRequest requestWithURL:_server]];
+    [_view loadRequest:[NSURLRequest requestWithURL:[_server URLByAppendingPathComponent:@"client"]]];
 }
 
 - (void)setPlaying:(BOOL)playing {
@@ -220,6 +208,17 @@ static NSString *resource(NSString *name) {
     decide(allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 
+- (void)webView:(WKWebView *)view decidePolicyForNavigationResponse:(WKNavigationResponse *)response
+        decisionHandler:(void (^)(WKNavigationResponsePolicy))decide {
+    (void)view;
+    if (response.isForMainFrame && ![response.response.MIMEType isEqual:@"text/html"]) {
+        decide(WKNavigationResponsePolicyCancel);
+        [self retryWithReason:@"The server did not provide the /client page. Check the server version."];
+        return;
+    }
+    decide(WKNavigationResponsePolicyAllow);
+}
+
 - (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation {
     (void)navigation;
     _status.hidden = YES;
@@ -229,12 +228,14 @@ static NSString *resource(NSString *name) {
 }
 
 - (void)retryWithReason:(NSString *)reason {
+    // Cancelling an unsupported response also reports a generic navigation error.
+    if (_retry) return;
+    _retry = YES;
     [self setPlaying:NO];
     _view.hidden = YES;
     _status.stringValue = [NSString stringWithFormat:@"Cannot connect to %@\n%@\nRetrying…", _server, reason];
     _status.hidden = NO;
-    if (!_retry) [self performSelector:@selector(connect) withObject:nil afterDelay:4];
-    _retry = YES;
+    [self performSelector:@selector(connect) withObject:nil afterDelay:4];
 }
 
 - (void)webView:(WKWebView *)view didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {

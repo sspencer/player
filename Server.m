@@ -8,6 +8,15 @@ static const unsigned char page[] = {
 #embed "index.html"
 };
 
+static const unsigned char desktopStyle[] = {
+#embed "web/artwork.css"
+};
+static const unsigned char desktopScript[] = {
+#embed "web/client.js"
+};
+static const unsigned char coverScript[] = {
+#embed "web/cover.js"
+};
 static const unsigned char manifest[] = {
 #embed "web/manifest.webmanifest"
 };
@@ -24,15 +33,26 @@ static const unsigned char largeIcon[] = {
 static_assert(sizeof(PLAYER_BUILD_ID) == 65, "Missing build fingerprint");
 static NSString *const uiVersion = @PLAYER_BUILD_ID;
 
+static NSString *source(const unsigned char *bytes, size_t length) {
+    return [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
+}
+
 // The public shell must load before the user can enter a bearer token.
 static NSDictionary *publicAssets(void) {
     static NSDictionary *assets;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSString *html = [[NSString alloc] initWithBytes:page length:sizeof page encoding:NSUTF8StringEncoding];
-        html = [html stringByReplacingOccurrencesOfString:@"__UI_VERSION__" withString:uiVersion];
+        NSString *html = [source(page, sizeof page) stringByReplacingOccurrencesOfString:@"__UI_VERSION__" withString:uiVersion];
+        // Keep both pages self-contained under the same inline-only CSP.
+        NSString *style = [NSString stringWithFormat:@"<style>\n%@</style>\n</head>",
+            source(desktopStyle, sizeof desktopStyle)];
+        NSString *scripts = [NSString stringWithFormat:@"<script>\n%@\n%@</script>\n</body>",
+            source(coverScript, sizeof coverScript), source(desktopScript, sizeof desktopScript)];
+        NSString *desktop = [html stringByReplacingOccurrencesOfString:@"</head>" withString:style];
+        desktop = [desktop stringByReplacingOccurrencesOfString:@"</body>" withString:scripts];
         assets = @{
             @"/": @[@"text/html; charset=utf-8", [html dataUsingEncoding:NSUTF8StringEncoding]],
+            @"/client": @[@"text/html; charset=utf-8", [desktop dataUsingEncoding:NSUTF8StringEncoding]],
             @"/manifest.webmanifest": @[@"application/manifest+json", [NSData dataWithBytes:manifest length:sizeof manifest]],
             @"/sw.js": @[@"text/javascript", [NSData dataWithBytes:worker length:sizeof worker]],
             @"/icon-192.png": @[@"image/png", [NSData dataWithBytes:smallIcon length:sizeof smallIcon]],

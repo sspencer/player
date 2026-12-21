@@ -1,21 +1,6 @@
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
 
-static const char cover_script[] = {
-#embed "cover.js"
-    , 0
-};
-
-static const char css[] = {
-#embed "artwork.css"
-    , 0
-};
-
-static const char setup[] = {
-#embed "setup.js"
-    , 0
-};
-
 typedef enum {
     INHIBIT_NONE,
     INHIBIT_SCREENSAVER,
@@ -204,13 +189,17 @@ static gboolean reconnect(gpointer) {
     return G_SOURCE_REMOVE;
 }
 
-static gboolean failed(WebKitWebView *, WebKitLoadEvent, const char *, GError *error, gpointer) {
+static void retry_with_reason(const char *reason) {
     set_inhibit(FALSE);
-    g_autofree char *message = g_strdup_printf("Cannot connect to %s\n%s\nRetrying…", url, error->message);
+    g_autofree char *message = g_strdup_printf("Cannot connect to %s\n%s\nRetrying…", url, reason);
     gtk_label_set_text(GTK_LABEL(status), message);
     gtk_widget_show(status);
     if (!retry)
         retry = g_timeout_add_seconds(4, reconnect, NULL);
+}
+
+static gboolean failed(WebKitWebView *, WebKitLoadEvent, const char *, GError *error, gpointer) {
+    retry_with_reason(error->message);
     return TRUE;
 }
 
@@ -218,13 +207,19 @@ static void loaded(WebKitWebView *, WebKitLoadEvent event, gpointer) {
     if (event == WEBKIT_LOAD_STARTED)
         set_inhibit(FALSE);
     else if (event == WEBKIT_LOAD_FINISHED && !retry) {
+        WebKitWebResource *resource = webkit_web_view_get_main_resource(view);
+        WebKitURIResponse *response = resource ? webkit_web_resource_get_response(resource) : NULL;
+        if (!response || g_strcmp0(webkit_uri_response_get_mime_type(response), "text/html") != 0) {
+            retry_with_reason("The server did not provide the /client page. Check the server version.");
+            return;
+        }
         gtk_widget_hide(status);
         sync_button();
     }
 }
 
 static void web_process_terminated(WebKitWebView *, WebKitWebProcessTerminationReason, gpointer) {
-    set_inhibit(FALSE);
+    retry_with_reason("The web view closed.");
 }
 
 int main(int argc, char **argv) {
@@ -291,6 +286,8 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    g_autofree char *page = g_uri_resolve_relative(url, "/client", G_URI_FLAGS_NONE, NULL);
+    url = page;
     gtk_init(NULL, NULL);
     window = GTK_WINDOW(gtk_window_new(GTK_WINDOW_TOPLEVEL));
     gtk_window_set_title(window, "Player");
@@ -307,15 +304,6 @@ int main(int argc, char **argv) {
     webkit_user_content_manager_register_script_message_handler(manager, "fullscreen");
     g_signal_connect(manager, "script-message-received::playing", G_CALLBACK(playing_message), NULL);
     webkit_user_content_manager_register_script_message_handler(manager, "playing");
-    g_autoptr(WebKitUserStyleSheet) style = webkit_user_style_sheet_new(
-        css, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
-    webkit_user_content_manager_add_style_sheet(manager, style);
-    g_autoptr(WebKitUserScript) script = webkit_user_script_new(
-        setup, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, NULL, NULL);
-    webkit_user_content_manager_add_script(manager, script);
-    g_autoptr(WebKitUserScript) cover = webkit_user_script_new(
-        cover_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, NULL, NULL);
-    webkit_user_content_manager_add_script(manager, cover);
     g_signal_connect(view, "load-failed", G_CALLBACK(failed), NULL);
     g_signal_connect(view, "load-changed", G_CALLBACK(loaded), NULL);
     g_signal_connect(view, "web-process-terminated", G_CALLBACK(web_process_terminated), NULL);

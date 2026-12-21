@@ -1,4 +1,3 @@
-ASSETS = artwork.css setup.js cover.js
 .DELETE_ON_ERROR:
 
 ifeq ($(shell uname -s),Darwin)
@@ -7,11 +6,12 @@ BINARY = Player\ Client.app/Contents/MacOS/player-client
 OBJC = clang
 OBJCFLAGS ?= -Wall -Wextra -Werror -O2 -std=c23 -fobjc-arc
 
-$(BINARY): main.m Info.plist $(ASSETS) ../web/icon-512.png Makefile
+$(BINARY): main.m Info.plist ../web/icon-512.png Makefile
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	$(OBJC) $(OBJCFLAGS) main.m -framework Cocoa -framework WebKit -framework IOKit -o "$@"
 	cp Info.plist "$(APP)/Contents/"
-	cp $(ASSETS) "$(APP)/Contents/Resources/"
+	# Remove web resources from an older bundle when rebuilding in place.
+	cd "$(APP)/Contents/Resources" && rm -f artwork.css setup.js cover.js
 	mkdir -p Player.iconset
 	for size in 16 32 128 256 512; do \
 		sips -z $$size $$size ../web/icon-512.png --out "Player.iconset/icon_$${size}x$${size}.png" >/dev/null || exit 1; \
@@ -32,7 +32,7 @@ CFLAGS ?= -O2 -g
 CPPFLAGS += $(shell pkg-config --cflags $(PKGS))
 LDLIBS += $(shell pkg-config --libs $(PKGS))
 
-$(BINARY): main.c $(ASSETS) Makefile
+$(BINARY): main.c Makefile
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c23 -Wall -Wextra $< $(LDFLAGS) $(LDLIBS) -o $@
 
 clean:
