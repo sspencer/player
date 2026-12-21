@@ -120,8 +120,7 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.22)}
 .upcoming small{font-size:11px;font-weight:500;letter-spacing:normal;text-transform:none;color:var(--quiet)}
 .upcoming p{margin-top:5px;font-size:clamp(15px,1.25vw,19px);color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #nextTitle{color:#fffaf7;font-weight:600}
-.levels{min-width:38px;text-align:right;white-space:nowrap}
-#musicLevel{display:block;font-size:11px;color:var(--accent)}
+#percent{min-width:38px;text-align:right}
 #notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#211f23f5;padding:12px 22px;border-radius:24px;font-size:14px;box-shadow:0 6px 24px #0004;max-width:90vw;text-align:center;z-index:2}
 dialog{color:white;border:1px solid #ffffff25;border-radius:24px;padding:32px;background:#211c20f2;width:min(390px,90vw);box-shadow:0 30px 80px #0006}
 dialog::backdrop{background:#100b1166;backdrop-filter:blur(20px)}
@@ -598,7 +597,7 @@ body:has(#library[open]){overflow:hidden}
   <div class="level">
    <button id="mute" aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><use href="#sound"/></svg></button>
    <input type="range" min="0" max="100" value="0" id="volume" aria-label="System volume" disabled>
-   <span class="levels"><span id="percent" title="System volume">–</span><span id="musicLevel" hidden></span></span>
+   <span id="percent" title="System volume">–</span>
   </div>
   <div class="upcoming" id="upcoming" hidden>
    <h2>Next up <small id="nextSource"></small></h2>
@@ -1533,10 +1532,6 @@ function render(data) {
     seek.max=Math.max(1,Math.floor(t?.duration||1));
     put('duration',t?.duration?clock(t.duration):'–:––');
     tick();
-  }
-  if('musicVolume' in data || 'uiVersion' in data) {
-    $('musicLevel').hidden=typeof data.musicVolume!=='number';
-    put('musicLevel',data.musicMuted?'Music muted':'Music '+data.musicVolume+'%');
   }
   if(typeof data.volume==='number') {
     volume.disabled=false;

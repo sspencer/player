@@ -1,4 +1,4 @@
-#refresh, .decks, #finish {
+#refresh, .decks, #finish, #musicLevel {
     display: none !important;
 }
 #find { margin-left: auto !important; }

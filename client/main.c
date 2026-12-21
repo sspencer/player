@@ -26,7 +26,25 @@ static const char setup[] =
     "}"
     "const fullButton = document.getElementById('expand');"
     "fullButton.hidden = false;"
-    "fullButton.onclick = () => window.webkit.messageHandlers.fullscreen.postMessage(null);";
+    "fullButton.onclick = () => window.webkit.messageHandlers.fullscreen.postMessage(null);"
+    "{"
+    "  let active;"
+    "  const report = () => {"
+    "    const playing = document.body.classList.contains('playing');"
+    "    if (playing === active) return;"
+    "    active = playing;"
+    "    window.webkit.messageHandlers.playing.postMessage(playing);"
+    "  };"
+    "  new MutationObserver(report).observe(document.body, {attributes: true, attributeFilter: ['class']});"
+    "  report();"
+    "}";
+
+typedef enum {
+    INHIBIT_NONE,
+    INHIBIT_SCREENSAVER,
+    INHIBIT_GNOME,
+    INHIBIT_PORTAL,
+} InhibitKind;
 
 static GtkWindow *window;
 static WebKitWebView *view;
@@ -34,6 +52,136 @@ static GtkWidget *status;
 static const char *url;
 static guint retry;
 static gboolean fullscreen;
+static GDBusConnection *session_bus;
+static gboolean want_inhibit;
+static gboolean inhibit_pending;
+static InhibitKind inhibit_kind;
+static guint32 inhibit_cookie;
+static char *inhibit_handle;
+
+static void inhibit_try(InhibitKind kind);
+
+static void release_inhibit_handle(GDBusConnection *bus, InhibitKind kind, guint32 cookie, const char *handle) {
+    if (!bus || g_dbus_connection_is_closed(bus))
+        return;
+    if (kind == INHIBIT_SCREENSAVER)
+        g_dbus_connection_call(bus,
+            "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver",
+            "UnInhibit", g_variant_new("(u)", cookie),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, NULL, NULL);
+    else if (kind == INHIBIT_GNOME)
+        g_dbus_connection_call(bus,
+            "org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager",
+            "Uninhibit", g_variant_new("(u)", cookie),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, NULL, NULL);
+    else if (kind == INHIBIT_PORTAL && handle)
+        g_dbus_connection_call(bus,
+            "org.freedesktop.portal.Desktop", handle, "org.freedesktop.portal.Request",
+            "Close", NULL,
+            NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, NULL, NULL);
+}
+
+static void release_inhibit(void) {
+    if (inhibit_kind == INHIBIT_NONE)
+        return;
+    InhibitKind kind = inhibit_kind;
+    guint32 cookie = inhibit_cookie;
+    g_autofree char *handle = g_steal_pointer(&inhibit_handle);
+    inhibit_kind = INHIBIT_NONE;
+    inhibit_cookie = 0;
+    release_inhibit_handle(session_bus, kind, cookie, handle);
+}
+
+static void inhibit_reply(GObject *source, GAsyncResult *res, gpointer data) {
+    GDBusConnection *bus = G_DBUS_CONNECTION(source);
+    InhibitKind kind = GPOINTER_TO_INT(data);
+    g_autoptr(GVariant) reply = g_dbus_connection_call_finish(bus, res, NULL);
+    if (!reply) {
+        if (!want_inhibit || g_dbus_connection_is_closed(bus)) {
+            inhibit_pending = FALSE;
+            return;
+        }
+        if (kind == INHIBIT_SCREENSAVER)
+            inhibit_try(INHIBIT_GNOME);
+        else if (kind == INHIBIT_GNOME)
+            inhibit_try(INHIBIT_PORTAL);
+        else
+            inhibit_pending = FALSE;
+        return;
+    }
+
+    inhibit_pending = FALSE;
+    guint32 cookie = 0;
+    g_autofree char *handle = NULL;
+    if (kind == INHIBIT_PORTAL)
+        g_variant_get(reply, "(o)", &handle);
+    else
+        g_variant_get(reply, "(u)", &cookie);
+
+    if (!want_inhibit) {
+        release_inhibit_handle(bus, kind, cookie, handle);
+        return;
+    }
+
+    inhibit_kind = kind;
+    inhibit_cookie = cookie;
+    inhibit_handle = g_steal_pointer(&handle);
+}
+
+static void inhibit_try(InhibitKind kind) {
+    if (!session_bus || g_dbus_connection_is_closed(session_bus)) {
+        inhibit_pending = FALSE;
+        return;
+    }
+    if (kind == INHIBIT_SCREENSAVER) {
+        g_dbus_connection_call(session_bus,
+            "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver",
+            "Inhibit", g_variant_new("(ss)", "Player", "Playing music"),
+            G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
+            inhibit_reply, GINT_TO_POINTER(INHIBIT_SCREENSAVER));
+    } else if (kind == INHIBIT_GNOME) {
+        // Flag 8 inhibits idle/screensaver without blocking logout or suspend.
+        g_dbus_connection_call(session_bus,
+            "org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager",
+            "Inhibit", g_variant_new("(susu)", "Player", (guint32)0, "Playing music", (guint32)8),
+            G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
+            inhibit_reply, GINT_TO_POINTER(INHIBIT_GNOME));
+    } else if (kind == INHIBIT_PORTAL) {
+        GVariantBuilder options;
+        g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
+        g_variant_builder_add(&options, "{sv}", "reason", g_variant_new_string("Playing music"));
+        g_dbus_connection_call(session_bus,
+            "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Inhibit",
+            "Inhibit", g_variant_new("(sua{sv})", "", (guint32)8, &options),
+            G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
+            inhibit_reply, GINT_TO_POINTER(INHIBIT_PORTAL));
+    }
+}
+
+static void bus_ready(GObject *, GAsyncResult *res, gpointer) {
+    g_clear_object(&session_bus);
+    session_bus = g_bus_get_finish(res, NULL);
+    if (!session_bus || !want_inhibit) {
+        inhibit_pending = FALSE;
+        return;
+    }
+    inhibit_try(INHIBIT_SCREENSAVER);
+}
+
+static void set_inhibit(gboolean active) {
+    want_inhibit = active;
+    if (!active) {
+        release_inhibit();
+        return;
+    }
+    if (inhibit_kind != INHIBIT_NONE || inhibit_pending)
+        return;
+    inhibit_pending = TRUE;
+    if (!session_bus || g_dbus_connection_is_closed(session_bus))
+        g_bus_get(G_BUS_TYPE_SESSION, NULL, bus_ready, NULL);
+    else
+        inhibit_try(INHIBIT_SCREENSAVER);
+}
 
 static void sync_button(void) {
     const char *script = fullscreen
@@ -51,6 +199,11 @@ static void toggle_fullscreen(void) {
 
 static void fullscreen_message(WebKitUserContentManager *, WebKitJavascriptResult *, gpointer) {
     toggle_fullscreen();
+}
+
+static void playing_message(WebKitUserContentManager *, WebKitJavascriptResult *result, gpointer) {
+    JSCValue *value = webkit_javascript_result_get_js_value(result);
+    set_inhibit(value && jsc_value_is_boolean(value) && jsc_value_to_boolean(value));
 }
 
 static gboolean window_state(GtkWidget *, GdkEventWindowState *event, gpointer) {
@@ -77,6 +230,7 @@ static gboolean reconnect(gpointer) {
 }
 
 static gboolean failed(WebKitWebView *, WebKitLoadEvent, const char *, GError *error, gpointer) {
+    set_inhibit(FALSE);
     g_autofree char *message = g_strdup_printf("Cannot connect to %s\n%s\nRetrying…", url, error->message);
     gtk_label_set_text(GTK_LABEL(status), message);
     gtk_widget_show(status);
@@ -86,10 +240,16 @@ static gboolean failed(WebKitWebView *, WebKitLoadEvent, const char *, GError *e
 }
 
 static void loaded(WebKitWebView *, WebKitLoadEvent event, gpointer) {
-    if (event == WEBKIT_LOAD_FINISHED && !retry) {
+    if (event == WEBKIT_LOAD_STARTED)
+        set_inhibit(FALSE);
+    else if (event == WEBKIT_LOAD_FINISHED && !retry) {
         gtk_widget_hide(status);
         sync_button();
     }
+}
+
+static void web_process_terminated(WebKitWebView *, WebKitWebProcessTerminationReason, gpointer) {
+    set_inhibit(FALSE);
 }
 
 int main(int argc, char **argv) {
@@ -158,6 +318,8 @@ int main(int argc, char **argv) {
     WebKitUserContentManager *manager = webkit_web_view_get_user_content_manager(view);
     g_signal_connect(manager, "script-message-received::fullscreen", G_CALLBACK(fullscreen_message), NULL);
     webkit_user_content_manager_register_script_message_handler(manager, "fullscreen");
+    g_signal_connect(manager, "script-message-received::playing", G_CALLBACK(playing_message), NULL);
+    webkit_user_content_manager_register_script_message_handler(manager, "playing");
     g_autoptr(WebKitUserStyleSheet) style = webkit_user_style_sheet_new(
         css, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     webkit_user_content_manager_add_style_sheet(manager, style);
@@ -169,6 +331,7 @@ int main(int argc, char **argv) {
     webkit_user_content_manager_add_script(manager, cover);
     g_signal_connect(view, "load-failed", G_CALLBACK(failed), NULL);
     g_signal_connect(view, "load-changed", G_CALLBACK(loaded), NULL);
+    g_signal_connect(view, "web-process-terminated", G_CALLBACK(web_process_terminated), NULL);
 
     GtkWidget *overlay = gtk_overlay_new();
     gtk_container_add(GTK_CONTAINER(window), overlay);
@@ -184,5 +347,11 @@ int main(int argc, char **argv) {
     gtk_widget_show_all(GTK_WIDGET(window));
     webkit_web_view_load_uri(view, url);
     gtk_main();
+    set_inhibit(FALSE);
+    if (session_bus) {
+        if (!g_dbus_connection_is_closed(session_bus))
+            g_dbus_connection_flush_sync(session_bus, NULL, NULL);
+        g_clear_object(&session_bus);
+    }
     return 0;
 }
