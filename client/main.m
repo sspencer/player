@@ -10,7 +10,7 @@ static NSString *serverAddress(NSArray<NSString *> *args, BOOL *print, NSString 
         if ([arg isEqual:@"--help"] || [arg isEqual:@"-h"]) {
             puts("Usage: player-client [--print-url] [-u URL | --url URL | URL]\n"
                  "Priority: --url or positional URL, PLAYER_URL, "
-                 "$XDG_CONFIG_HOME/player/client.cfg, http://127.0.0.1:8888");
+                 "$XDG_CONFIG_HOME/player/client.ini, http://127.0.0.1:8888");
             return nil;
         }
         if ([arg isEqual:@"--print-url"]) {
@@ -29,8 +29,18 @@ static NSString *serverAddress(NSArray<NSString *> *args, BOOL *print, NSString 
     if (!address) {
         NSString *dir = env[@"XDG_CONFIG_HOME"];
         if (!dir.length) dir = [NSHomeDirectory() stringByAppendingPathComponent:@".config"];
-        NSString *path = [dir stringByAppendingPathComponent:@"player/client.cfg"];
+        NSString *path = [dir stringByAppendingPathComponent:@"player/client.ini"];
         NSError *failure = nil;
+        NSFileManager *files = NSFileManager.defaultManager;
+        if (![files fileExistsAtPath:path]) {
+            NSString *old = [dir stringByAppendingPathComponent:@"player/client.cfg"];
+            BOOL directory = NO;
+            if ([files fileExistsAtPath:old isDirectory:&directory] && !directory &&
+                ![files moveItemAtPath:old toPath:path error:&failure]) {
+                *error = failure.localizedDescription;
+                return nil;
+            }
+        }
         NSString *saved = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:&failure];
         if (saved) address = [saved stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         else if (failure.code == NSFileReadNoSuchFileError) address = @"http://127.0.0.1:8888";

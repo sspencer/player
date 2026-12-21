@@ -233,7 +233,7 @@ int main(int argc, char **argv) {
     g_autoptr(GOptionContext) args = g_option_context_new("[URL]");
     g_option_context_add_main_entries(args, options, NULL);
     g_option_context_set_summary(args, "Priority: --url or positional URL, PLAYER_URL, "
-                                       "$XDG_CONFIG_HOME/player/client.cfg, http://127.0.0.1:8888");
+                                       "$XDG_CONFIG_HOME/player/client.ini, http://127.0.0.1:8888");
     g_autoptr(GError) error = NULL;
     if (!g_option_context_parse(args, &argc, &argv, &error)) {
         g_printerr("%s\n", error->message);
@@ -249,17 +249,20 @@ int main(int argc, char **argv) {
     if (!url) {
         url = g_getenv("PLAYER_URL");
         if (!url || !*url) {
-            g_autofree char *path = g_build_filename(g_get_user_config_dir(), "player", "client.cfg", NULL);
-            // Upgrade the original single-URL file without replacing a newer config.
+            g_autofree char *path = g_build_filename(g_get_user_config_dir(), "player", "client.ini", NULL);
+            // Prefer the most recent saved address and never replace client.ini.
             if (!g_file_test(path, G_FILE_TEST_EXISTS)) {
-                g_autofree char *old = g_build_filename(g_get_user_config_dir(), "player", "client-url", NULL);
-                if (g_file_test(old, G_FILE_TEST_IS_REGULAR)) {
+                const char *legacy[] = {"client.cfg", "client-url"};
+                for (size_t i = 0; i < G_N_ELEMENTS(legacy); i++) {
+                    g_autofree char *old = g_build_filename(g_get_user_config_dir(), "player", legacy[i], NULL);
+                    if (!g_file_test(old, G_FILE_TEST_IS_REGULAR)) continue;
                     g_autoptr(GFile) source = g_file_new_for_path(old);
                     g_autoptr(GFile) target = g_file_new_for_path(path);
                     if (!g_file_move(source, target, G_FILE_COPY_NONE, NULL, NULL, NULL, &error)) {
-                        g_printerr("Cannot rename client-url to client.cfg: %s\n", error->message);
+                        g_printerr("Cannot rename %s to client.ini: %s\n", legacy[i], error->message);
                         return 2;
                     }
+                    break;
                 }
             }
             if (g_file_get_contents(path, &saved, NULL, &error))

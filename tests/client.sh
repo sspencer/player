@@ -7,7 +7,8 @@ trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME="$tmp"
 unset PLAYER_URL
 mkdir "$tmp/player"
-cfg="$tmp/player/client.cfg"
+config="$tmp/player/client.ini"
+legacy="$tmp/player/client.cfg"
 
 check() {
     expected=$1
@@ -28,17 +29,25 @@ invalid() {
 }
 
 "$bin" --help | grep -q 'player-client'
+"$bin" --help | grep -Fq 'player/client.ini'
 check http://127.0.0.1:8888
 if [ "$(uname -s)" = Linux ]; then
     printf 'https://old.local\n' >"$tmp/player/client-url"
     check https://old.local
-    test -f "$cfg"
+    test -f "$config"
     test ! -e "$tmp/player/client-url"
+    rm "$config"
     printf 'https://other.local\n' >"$tmp/player/client-url"
 fi
-printf '  https://mini.local:8888/  \n' >"$cfg"
+printf 'https://previous.local\n' >"$legacy"
+check https://previous.local
+test ! -e "$legacy"
+test "$(cat "$config")" = https://previous.local
+printf 'https://ignored.local\n' >"$legacy"
+printf '  https://mini.local:8888/  \n' >"$config"
 check https://mini.local:8888/
-printf 'not a URL\n' >"$cfg"
+test "$(cat "$legacy")" = https://ignored.local
+printf 'not a URL\n' >"$config"
 invalid
 export PLAYER_URL=http://music.local
 check http://music.local

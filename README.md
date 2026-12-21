@@ -62,7 +62,7 @@ keep the display awake during playback and retry failed connections.
 
 To upgrade from a version that bundled the desktop interface, update the
 server first and rebuild each native client once. Keep the server address
-in `client.cfg` unchanged. The apps append `/client` automatically. Future
+in `client.ini` unchanged. The apps append `/client` automatically. Future
 interface changes only require rebuilding and restarting the server.
 
 ### Mac
@@ -91,20 +91,22 @@ make -C client
 ```
 
 When upgrading from `player` or `player-remote`, run `make -C client clean`
-before building and update launchers to use `player-client`. The first time
-the Linux client looks for a saved address, it renames `client-url` to
-`client.cfg` if the new file doesn't already exist.
+before building and update launchers to use `player-client`.
 
 ### Server address and controls
 
-Save a single URL on one line in `~/.config/player/client.cfg`, for example
+Save a single URL on one line in `~/.config/player/client.ini`, for example
 `https://mini.local:8888`. This file is separate from the server's
 `config.ini`. Both clients use the first available address in this order.
 
 1. A positional URL or `--url URL` (also `-u URL`)
 2. The `PLAYER_URL` environment variable
-3. `$XDG_CONFIG_HOME/player/client.cfg`, defaulting to `~/.config/player/client.cfg`
+3. `$XDG_CONFIG_HOME/player/client.ini`, defaulting to `~/.config/player/client.ini`
 4. `http://127.0.0.1:8888`
+
+When reading the saved address, both clients rename `client.cfg` to
+`client.ini` if the new file is missing. Linux also checks the older
+`client-url` file if neither file exists.
 
 Check the resolved address without opening a window.
 

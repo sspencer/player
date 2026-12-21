@@ -39,7 +39,7 @@ Numbers stay fixed so ideas can be referenced by number.
 - [x] **14.** Build a Raycast extension with now playing in the menu bar and commands
   for playback and search, plus an Alfred workflow with controls and now playing.
 - [x] **16.** Build Mac and Linux desktop clients that share the Artwork view,
-  controls, and server address format in `~/.config/player/client.cfg`.
+  controls, and server address format in `~/.config/player/client.ini`.
 - [x] **17.** Serve the desktop interface at `/client` and automatically refresh
   both clients when the server build changes.
 
