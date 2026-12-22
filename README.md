@@ -215,14 +215,6 @@ controls below a large serif title. Tap the cover thumbnail or press **T**
 to see the track list. In Vinyl and Cassette modes, tap the palette to
 customize the deck. Each browser remembers your display mode and finishes.
 
-**Next up** shows the next song and artist below the volume control. When
-Music exposes only the current song, the player can use the following
-entry in an unshuffled playlist if it is enabled and the current position
-can be verified.
-These previews are labeled **Playlist order** because manually queued songs
-can take precedence. Repeat One shows the current song again. The section stays
-hidden when no preview is available.
-
 Search and Playlists share a right-hand panel that fills the screen on
 smaller devices. The mini player at the bottom lets you pause, resume,
 or skip while browsing. Press **Esc** or tap **×** to close the panel.
@@ -608,7 +600,9 @@ the same fallback. Returning to the page retries streaming.
 `musicMuted` describe Music’s own controls when available.
 
 The `nextUp` field is either `null` or an object with `name`, `artist`, and
-`source` (`queue`, `playlist`, or `repeat`). Reading it never advances playback.
+`source` (`queue`, `playlist`, or `repeat`). The clients do not display it.
+`playlist` is the following entry in an unshuffled playlist, which manually
+queued songs can precede. Reading it never advances playback.
 
 ### Update notification
 

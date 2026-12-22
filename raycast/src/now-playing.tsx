@@ -204,15 +204,6 @@ function Metadata({ snapshot, elapsed }: { snapshot: Snapshot; elapsed: number |
           icon={snapshot.musicMuted ? Icon.SpeakerOff : Icon.SpeakerOn}
         />
       ) : null}
-      {snapshot.nextUp ? (
-        <>
-          <Detail.Metadata.Separator />
-          <Detail.Metadata.Label
-            title={snapshot.nextUp.source === "playlist" ? "Next Up (Playlist Order)" : "Next Up"}
-            text={[snapshot.nextUp.name, snapshot.nextUp.artist].filter(Boolean).join(" — ")}
-          />
-        </>
-      ) : null}
     </Detail.Metadata>
   );
 }

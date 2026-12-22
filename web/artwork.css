@@ -80,6 +80,4 @@
     #toggle { width: clamp(48px, 12vh, 66px) !important; height: clamp(48px, 12vh, 66px) !important; }
     #toggle svg { width: 26px !important; }
     .transport button:not(.mode):not(#toggle) svg { width: 24px !important; }
-    .upcoming { margin-top: 1vh !important; padding-top: 1vh !important; }
-    .upcoming p { margin-top: 0 !important; }
 }

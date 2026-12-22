@@ -8,7 +8,7 @@ that can reach the server.
 
 | Command | What it does |
 | --- | --- |
-| **Now Playing** | Shows the cover, song, artist, album, time, shuffle and repeat, Mac volume, and what's next. It follows `/events`, so it updates as soon as Music changes. |
+| **Now Playing** | Shows the cover, song, artist, album, time, shuffle and repeat, and Mac volume. It follows `/events`, so it updates as soon as Music changes. |
 | **Now Playing in Menu Bar** | Shows the song in the menu bar with playback and volume controls. Refreshes every 30 seconds and after each action. |
 | **Search Music Library** | Searches songs, albums, and artists. Play a song, play its album in order from that song, or open the album. |
 | **Play Playlist** | Lists the Mac's playlists and starts one. |

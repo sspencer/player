@@ -19,18 +19,11 @@ export interface Playback {
   track: Track | null;
 }
 
-export interface NextUp {
-  name: string;
-  artist: string | null;
-  source: "queue" | "playlist" | "repeat";
-}
-
 // One /events snapshot. Volume fields are missing when the Mac can't report them.
 export interface Snapshot extends Playback {
   id?: string | null;
   shuffle?: boolean;
   repeat?: "off" | "all" | "one";
-  nextUp?: NextUp | null;
   volume?: number;
   muted?: boolean;
   musicVolume?: number;
