@@ -85,6 +85,17 @@ function run(argv) {
   // Music can only continue in order from a playlist, so the remote fills
   // this one playlist with the album and reuses it every time.
   var albumQueue = "Player Album";
+  function isPlaylist(p) {
+    return p.class === "userPlaylist" && p.specialKind === "none" && p.visible !== false &&
+      !(p.name === albumQueue && !p.smart);
+  }
+  if (action === "catalog/song" || action === "catalog/album" || action === "catalog/artist") {
+    var kind = action.slice(8), id = Number(argv[1]);
+    var url = $.NSURL.URLWithString("music://music.apple.com/" + kind + "/" + id);
+    if (!$.NSWorkspace.sharedWorkspace.openURL(url))
+      return JSON.stringify({error:"Couldn't open in Music", code:"catalog_failed"});
+    return JSON.stringify({id:id, kind:kind});
+  }
   if (action === "library" || action === "track/play" || action === "album/play") {
     if (!running) m.launch();
     var library = m.libraryPlaylists[0].tracks;
@@ -134,11 +145,17 @@ function run(argv) {
         return c.length !== ids.length;
       }) || ids.some(function(id,i) { return check[i] !== id; }))
         throw Error("Library changed during search");
+      var lists = [];
+      try {
+        lists = m.userPlaylists.properties().filter(isPlaylist).map(function(p) {
+          return {id:p.id, name:p.name, smart:!!p.smart, duration:p.duration};
+        });
+      } catch (e) {}
       return JSON.stringify({tracks:ids.map(function(id,i) {
         return {id:id, name:names[i] || "", artist:artists[i] || "", album:albums[i] || "",
           albumArtist:albumArtists[i] || artists[i] || "", duration:durations[i],
           disc:discs[i], number:numbers[i]};
-      })});
+      }), playlists:lists});
     }
     var item = library.byId(Number(argv[1])), title;
     try { title = item.name(); } catch (e) {}
@@ -148,10 +165,6 @@ function run(argv) {
   }
   if (action === "playlists" || action === "playlist/play") {
     if (!running) m.launch();
-    function isPlaylist(p) {
-      return p.class === "userPlaylist" && p.specialKind === "none" && p.visible !== false &&
-        !(p.name === albumQueue && !p.smart);
-    }
     if (action === "playlists") {
       // One bulk read, without fetching any tracks or artwork.
       var lists = m.userPlaylists.properties().filter(isPlaylist).map(function(p) {

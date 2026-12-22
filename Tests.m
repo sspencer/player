@@ -43,7 +43,10 @@ static NSData *bytes(NSString *s) {
             @{@"id":@42, @"name":@"Night", @"artist":@"Band", @"album":@"Café & Tea", @"albumArtist":@"Band"},
             @{@"id":@43, @"name":@"Noon", @"artist":@"Solo", @"album":@"Café & Tea", @"albumArtist":@"Solo"}
         ];
-        return [NSJSONSerialization dataWithJSONObject:@{@"tracks":tracks} options:0 error:nil];
+        NSArray *playlists = @[
+            @{@"id":@70, @"name":@"Late Night Tea", @"smart":@NO, @"duration":@1800}
+        ];
+        return [NSJSONSerialization dataWithJSONObject:@{@"tracks":tracks, @"playlists":playlists} options:0 error:nil];
     }
     if ([action isEqual:@"thumbnail"]) {
         if (_thumb) usleep(50000);
@@ -184,7 +187,9 @@ static void testAuth(void) {
         assert([response containsString:@"401 Unauthorized"] && [response containsString:@"WWW-Authenticate: Bearer"]);
         assert(![response containsString:@"Secret"]);
     }
-    for (NSString *target in @[@"/events", @"/events?once=1", @"/search?q=abc", @"/thumbnail?id=1", @"/track/play?id=1", @"/album", @"/playlists", @"/playlist/play?id=42", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5", @"/lyrics", @"/album/play?id=1"])
+    for (NSString *target in @[@"/events", @"/events?once=1", @"/search?q=abc", @"/catalog/search?q=abc",
+        @"/catalog/open?kind=song&id=1", @"/thumbnail?id=1", @"/track/play?id=1", @"/album", @"/playlists",
+        @"/playlist/play?id=42", @"/artwork", @"/?token=Secret", @"/info", @"/seek?position=5", @"/lyrics", @"/album/play?id=1"])
         assert([get(s, target) containsString:@"401 Unauthorized"]);
     assert([exchange(s, @"GET /play HTTP/1.1\r\nAuthorization: Bearer Secret\r\n") containsString:@"400 Bad Request"]);
     NSString *forbidden = exchange(s, @"GET /play HTTP/1.1\r\nSec-Fetch-Site: same-site\r\n\r\n");
@@ -203,10 +208,11 @@ static void testCommands(void) {
     FakeMusic *music = [FakeMusic new];
     Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
     NSDictionary *info = body(get(s, @"/info"))[@"server"];
-    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 27);
+    assert([info[@"version"] isEqual:PLAYER_VERSION] && [info[@"endpoints"] count] == 29);
     for (NSString *path in info[@"endpoints"]) {
         if ([path isEqual:@"/events"] || [path isEqual:@"/artwork"] || [path isEqual:@"/health"] ||
-            [path isEqual:@"/search"] || [path isEqual:@"/thumbnail"]) continue;
+            [path isEqual:@"/search"] || [path isEqual:@"/catalog/search"] || [path isEqual:@"/catalog/open"] ||
+            [path isEqual:@"/thumbnail"]) continue;
         NSString *query = ([path isEqual:@"/playlist/play"] || [path isEqual:@"/track/play"] || [path isEqual:@"/album/play"]) ? @"?id=42" :
                           [path isEqual:@"/seek"] ? @"?position=42" :
                           [path isEqual:@"/volume/set"] ? @"?amount=42" : @"";
@@ -226,11 +232,22 @@ static void testCommands(void) {
     assert([body(get(s, @"/thumbnail?id=42"))[@"code"] isEqual:@"no_artwork"]);
     NSUInteger calls = music.calls;
     assert([body(get(s, @"/search?q=cafe+%26+tea"))[@"tracks"] count] == 3);
+    assert([body(get(s, @"/search?q=cafe+tea"))[@"tracks"] count] == 3);
     assert([body(get(s, @"/search?q=BAND"))[@"tracks"] count] == 2);
+    assert([body(get(s, @"/search?q=band+night"))[@"tracks"] count] == 1);
+    assert([body(get(s, @"/search?q=guest+cafe"))[@"tracks"][0][@"id"] isEqual:@41]);
+    assert([body(get(s, @"/search?q=band+solo"))[@"tracks"] count] == 0);
     assert([body(get(s, @"/search?q=guest"))[@"tracks"] count] == 1);
-    assert([body(get(s, @"/search?q=night"))[@"tracks"][0][@"id"] isEqual:@42]);
+    NSDictionary *night = body(get(s, @"/search?q=night"));
+    assert([night[@"tracks"][0][@"id"] isEqual:@42] && [night[@"playlists"] count] == 1);
+    assert([night[@"playlists"][0][@"id"] isEqual:@70]);
+    assert([body(get(s, @"/search?q=night+tea"))[@"playlists"] count] == 1);
     assert([body(get(s, @"/search?album=42"))[@"tracks"] count] == 2);
     assert([body(get(s, @"/search?album=99"))[@"tracks"] count] == 0);
+    calls++;
+    assert(music.calls == calls);
+    NSDictionary *opened = body(exchange(s, @"POST /catalog/open?kind=song&id=1441164430 HTTP/1.1\r\n\r\n"));
+    assert([opened[@"action"] isEqual:@"catalog/song"] && [opened[@"value"] integerValue] == 1441164430);
     calls++;
     assert(music.calls == calls);
     for (NSString *bad in @[@"/volume/set", @"/volume/up?amount=0", @"/volume/down?amount=101",
@@ -238,6 +255,9 @@ static void testCommands(void) {
         @"/playlist/play", @"/playlist/play?id=0", @"/playlist/play?id=-1", @"/playlist/play?id=1&id=2",
         @"/playlist/play?id=2147483648", @"/playlist/play?id=song",
         @"/search", @"/search?q=%20", @"/search?q=a&q=b", @"/search?q=%ZZ", @"/search?album=0",
+        @"/catalog/search", @"/catalog/search?q=%20", @"/catalog/search?album=0",
+        @"/catalog/open", @"/catalog/open?kind=podcast&id=1", @"/catalog/open?kind=song&id=0",
+        @"/catalog/open?kind=song&id=1&extra=2",
         @"/track/play?id=-1", @"/thumbnail?id=1&id=2", @"/album/play", @"/album/play?id=x",
         @"/seek", @"/seek?position=-1", @"/seek?position=123456789"]) {
         NSString *response = get(s, bad);
@@ -563,12 +583,70 @@ static void testNotifications(void) {
     assert(s.changes == 1);
 }
 
+@interface FakeCatalog : CoverFinder
+@property(nonatomic) BOOL fail;
+@end
+
+@implementation FakeCatalog
+- (NSArray *)download:(NSArray<NSURL *> *)urls until:(NSTimeInterval)deadline {
+    (void)deadline;
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSURL *u in urls) {
+        if (_fail) { [out addObject:NSNull.null]; continue; }
+        NSString *s = u.absoluteString;
+        NSArray *results = @[];
+        if ([s containsString:@"lookup?id=1441164426"]) {
+            results = @[
+                @{@"wrapperType":@"collection", @"collectionId":@1441164426},
+                @{@"kind":@"song", @"trackId":@2, @"trackName":@"Two", @"artistName":@"Band",
+                  @"collectionName":@"Abbey", @"collectionId":@1441164426, @"trackTimeMillis":@180000,
+                  @"discNumber":@1, @"trackNumber":@2, @"artworkUrl100":@"https://is1.mzstatic.com/a.jpg"},
+                @{@"kind":@"song", @"trackId":@1, @"trackName":@"One", @"artistName":@"Band",
+                  @"collectionName":@"Abbey", @"collectionId":@1441164426, @"trackTimeMillis":@120000,
+                  @"discNumber":@1, @"trackNumber":@1, @"artworkUrl100":@"https://evil.example/a.jpg"}
+            ];
+        } else if ([s containsString:@"entity=song"]) {
+            results = @[@{@"trackId":@10, @"trackName":@"Come Together", @"artistName":@"The Beatles",
+                          @"collectionName":@"Abbey Road", @"collectionId":@1441164426,
+                          @"trackTimeMillis":@259000, @"artworkUrl100":@"https://is1.mzstatic.com/s.jpg"}];
+        } else if ([s containsString:@"entity=album"]) {
+            results = @[@{@"collectionId":@1441164426, @"collectionName":@"Abbey Road",
+                          @"artistName":@"The Beatles", @"trackCount":@17,
+                          @"artworkUrl100":@"https://is1.mzstatic.com/al.jpg"}];
+        } else if ([s containsString:@"entity=musicArtist"]) {
+            results = @[@{@"artistId":@136975, @"artistName":@"The Beatles", @"primaryGenreName":@"Rock"}];
+        }
+        [out addObject:[NSJSONSerialization dataWithJSONObject:@{@"results":results} options:0 error:nil]];
+    }
+    return out;
+}
+@end
+
+static void testCatalogSearch(void) {
+    FakeMusic *music = [FakeMusic new];
+    FakeCatalog *catalog = [FakeCatalog new];
+    music.covers = catalog;
+    Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
+    NSDictionary *found = body(get(s, @"/catalog/search?q=beatles+abbey"));
+    assert([found[@"songs"] count] == 1 && [found[@"songs"][0][@"name"] isEqual:@"Come Together"]);
+    assert([found[@"albums"] count] == 1 && [found[@"albums"][0][@"id"] integerValue] == 1441164426);
+    assert([found[@"artists"] count] == 1 && [found[@"artists"][0][@"name"] isEqual:@"The Beatles"]);
+    NSDictionary *album = body(get(s, @"/catalog/search?album=1441164426"));
+    assert([album[@"songs"] count] == 2 && [album[@"songs"][0][@"id"] isEqual:@1]);
+    assert([album[@"songs"][0][@"artwork"] isEqual:@""]);
+    assert([album[@"songs"][1][@"artwork"] isEqual:@"https://is1.mzstatic.com/a.jpg"]);
+    catalog.fail = YES;
+    NSString *offline = get(s, @"/catalog/search?q=beatles");
+    assert([offline containsString:@"503 Service Unavailable"] && [body(offline)[@"code"] isEqual:@"catalog_unavailable"]);
+}
+
 int main(void) {
     @autoreleasepool {
         signal(SIGPIPE, SIG_IGN);
         testSettings();
         testAuth();
         testCommands();
+        testCatalogSearch();
         testCovers();
         testLargerCovers();
         testEvents();
@@ -577,7 +655,7 @@ int main(void) {
             @autoreleasepool { i == 0 ? testScripts() : i == 1 ? testSlowRequest() : testHungMusic(); }
         });
         testNotifications();
-        puts("All nine test groups passed.");
+        puts("All ten test groups passed.");
     }
     return 0;
 }

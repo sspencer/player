@@ -251,8 +251,8 @@ static BOOL remotePeer(NSString *peer) {
                   @"pid":@(getpid()), @"hostname":NSProcessInfo.processInfo.hostName,
                   @"started_at":timestamp(NSDate.date),
                   @"endpoints":@[@"/health", @"/info", @"/now", @"/events", @"/artwork", @"/album",
-                      @"/lyrics", @"/search", @"/thumbnail", @"/track/play", @"/album/play",
-                      @"/playlists", @"/playlist/play", @"/play", @"/pause",
+                      @"/lyrics", @"/search", @"/catalog/search", @"/catalog/open", @"/thumbnail",
+                      @"/track/play", @"/album/play", @"/playlists", @"/playlist/play", @"/play", @"/pause",
                       @"/resume", @"/toggle", @"/next", @"/previous", @"/seek", @"/shuffle",
                       @"/repeat", @"/volume", @"/volume/up", @"/volume/down", @"/volume/set", @"/mute"]};
     }
@@ -380,12 +380,14 @@ static BOOL remotePeer(NSString *peer) {
         NSData *image = [_music artwork:request.query contentType:&type];
         return image ? respond(client, 200, type, image) : fail(client, 404, @"no_artwork", @"no artwork");
     }
-    if ([path isEqual:@"/search"]) {
+    if ([path isEqual:@"/search"] || [path isEqual:@"/catalog/search"]) {
+        BOOL catalog = [path isEqual:@"/catalog/search"];
         NSString *query = request.query, *text = nil;
         NSInteger album = 0;
         if ([query hasPrefix:@"album="]) {
-            album = number([query substringFromIndex:6], 10);
-            if (album <= 0 || album > INT32_MAX) return fail(client, 400, @"invalid_album", @"invalid album track id");
+            album = number([query substringFromIndex:6], catalog ? 12 : 10);
+            if (album <= 0 || (!catalog && album > INT32_MAX))
+                return fail(client, 400, @"invalid_album", @"invalid album track id");
         } else {
             if (![query hasPrefix:@"q="] || [query containsString:@"&"]) return fail(client, 400, @"invalid_query", @"invalid query");
             text = [[[query substringFromIndex:2] stringByReplacingOccurrencesOfString:@"+" withString:@" "]
@@ -393,9 +395,26 @@ static BOOL remotePeer(NSString *peer) {
             text = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if (!text.length || text.length > 200) return fail(client, 400, @"invalid_search", @"invalid search text");
         }
-        NSArray *tracks = [_music search:text album:album];
-        if (!tracks) return fail(client, 500, @"library_unavailable", @"library unavailable");
-        return respond(client, 200, @"application/json", json(@{@"tracks":tracks}));
+        NSDictionary *result = catalog ? [_music catalogSearch:text album:album] : [_music search:text album:album];
+        if (!result) return catalog ? fail(client, 503, @"catalog_unavailable", @"Apple Music catalog unavailable")
+                                    : fail(client, 500, @"library_unavailable", @"library unavailable");
+        return respond(client, 200, @"application/json", json(result));
+    }
+    if ([path isEqual:@"/catalog/open"]) {
+        NSString *kind = nil;
+        NSInteger itemId = -1;
+        for (NSString *part in [request.query componentsSeparatedByString:@"&"]) {
+            if ([part hasPrefix:@"kind="] && !kind) kind = [part substringFromIndex:5];
+            else if ([part hasPrefix:@"id="] && itemId < 0) itemId = number([part substringFromIndex:3], 12);
+            else return fail(client, 400, @"invalid_query", @"invalid query");
+        }
+        if (![@[@"song", @"album", @"artist"] containsObject:kind])
+            return fail(client, 400, @"invalid_kind", @"invalid catalog kind");
+        if (itemId <= 0) return fail(client, 400, @"invalid_id", @"invalid id");
+        NSDictionary *body = [_music query:[@"catalog/" stringByAppendingString:kind] value:itemId];
+        int status = !body ? 500 : body[@"error"] ? 400 : 200;
+        return body ? respond(client, status, @"application/json", json(body))
+                    : fail(client, 500, @"music_unavailable", @"Music unavailable");
     }
     NSInteger value = 0;
     if ([@[@"/playlist/play", @"/track/play", @"/album/play", @"/thumbnail"] containsObject:path]) {

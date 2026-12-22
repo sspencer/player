@@ -482,8 +482,11 @@ requests that play a track or playlist.
 | `/album` | Read the current album’s track list | Album JSON |
 | `/lyrics` | Read the current song’s lyrics, or `null` | Lyrics JSON |
 | `/info` | Get server details, Music state, and the current track | JSON |
-| `/search?q=midnight` | Find songs by title, artist, album, or album artist | Tracks JSON |
+| `/search?q=midnight` | Find library songs and playlists across title, artist, album, and album artist | Tracks and playlists JSON |
 | `/search?album=42` | Get the album containing track 42 | Tracks JSON |
+| `/catalog/search?q=midnight` | Search the Apple Music catalog for songs, albums, and artists | Catalog JSON |
+| `/catalog/search?album=1441164426` | List tracks in an Apple Music catalog album | Songs JSON |
+| `/catalog/open?kind=song&id=1441164430` | Open an Apple Music song, album, or artist in Music on the Mac | Selected ID and kind |
 | `/thumbnail?id=42` | Get a track’s cover thumbnail | JPEG or HTTP 404 |
 | `/track/play?id=42` | Play a library track | Selected track ID and name |
 | `/album/play?id=42` | Play track 42’s album in order, starting at track 42 | Track, album, and track count |
@@ -547,10 +550,13 @@ curl http://127.0.0.1:8888/health
 
 ### Library search
 
-`/search` returns a `tracks` array with `id`, `name`, `artist`, `album`,
-`albumArtist`, `duration` (seconds), `disc`, and `number`. The Mac caches the
-library index for one minute. Use a returned track ID for playback, artwork,
-or album lookup. Album lookup matches both the album title and album artist.
+`/search` matches every whitespace-separated word (ignoring case and accents)
+across `name`, `artist`, `album`, and `albumArtist`, and returns both `tracks`
+(`id`, `name`, `artist`, `album`, `albumArtist`, `duration`, `disc`, `number`)
+and matching `playlists`. The Mac caches the library index for one minute.
+Use a returned track ID for playback, artwork, or album lookup. Album lookup
+matches both the album title and album artist. `/catalog/search` and
+`/catalog/open` search the Apple Music catalog and open results in Music.
 
 ```sh
 curl -G --data-urlencode 'q=midnight' http://127.0.0.1:8888/search
