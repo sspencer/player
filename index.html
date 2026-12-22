@@ -941,8 +941,8 @@ function drawResults() {
   }
   if(albumView) songs.sort((a,b)=>a.disc-b.disc || a.number-b.number || order(a,b));
   else {
-    const rank=t=>{ const n=fold(t.name); return hasAll(n)?2:hasAny(n)?1:0; };
-    songs.sort((a,b)=>rank(b)-rank(a) || order(a,b));
+    const ranks=new Map(songs.map(t=>{ const n=fold(t.name); return [t,hasAll(n)?2:hasAny(n)?1:0]; }));
+    songs.sort((a,b)=>ranks.get(b)-ranks.get(a) || order(a,b));
   }
   if(artistView && !albumView) section('Albums',[...albums.values()].sort(order));
   section('Songs',songs);
