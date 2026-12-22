@@ -357,26 +357,43 @@ static NSString *safeArtwork(id value) {
     return @{@"tracks":matches, @"playlists":matchedLists};
 }
 
+static NSString *string(id value) {
+    return [value isKindOfClass:NSString.class] ? value : @"";
+}
+
+static NSDictionary *catalogSong(NSDictionary *r) {
+    if (![r[@"kind"] isEqual:@"song"] || ![r[@"trackId"] isKindOfClass:NSNumber.class] ||
+        ![r[@"trackName"] isKindOfClass:NSString.class]) return nil;
+    return @{
+        @"id":r[@"trackId"], @"name":r[@"trackName"],
+        @"artist":string(r[@"artistName"]), @"album":string(r[@"collectionName"]),
+        @"albumId":[r[@"collectionId"] isKindOfClass:NSNumber.class] ? r[@"collectionId"] : @0,
+        @"duration":@([r[@"trackTimeMillis"] doubleValue] / 1000.0),
+        @"disc":@([r[@"discNumber"] integerValue]), @"number":@([r[@"trackNumber"] integerValue]),
+        @"artwork":safeArtwork(r[@"artworkUrl100"])};
+}
+
+- (NSArray *)catalogResults:(NSURL *)url {
+    id reply = [_covers download:@[url] until:NSProcessInfo.processInfo.systemUptime + 4][0];
+    if (reply == NSNull.null) return nil;
+    NSDictionary *parsed = [NSJSONSerialization JSONObjectWithData:reply options:0 error:nil];
+    if (![parsed isKindOfClass:NSDictionary.class] || ![parsed[@"results"] isKindOfClass:NSArray.class]) return nil;
+    return [parsed[@"results"] filteredArrayUsingPredicate:
+        [NSPredicate predicateWithBlock:^BOOL(id r, NSDictionary *bindings) {
+            (void)bindings;
+            return [r isKindOfClass:NSDictionary.class];
+        }]];
+}
+
 - (NSDictionary *)catalogSearch:(NSString *)text album:(NSInteger)album {
-    NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 4;
+    NSMutableArray *songs = [NSMutableArray array];
     if (album) {
-        NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://itunes.apple.com/lookup?id=%ld&entity=song&limit=200", (long)album]];
-        id reply = [_covers download:@[url] until:deadline][0];
-        if (reply == NSNull.null) return nil;
-        NSDictionary *parsed = [NSJSONSerialization JSONObjectWithData:reply options:0 error:nil];
-        if (![parsed isKindOfClass:NSDictionary.class] || ![parsed[@"results"] isKindOfClass:NSArray.class]) return nil;
-        NSMutableArray *songs = [NSMutableArray array];
-        for (NSDictionary *r in parsed[@"results"]) {
-            if (![r isKindOfClass:NSDictionary.class] || ![r[@"kind"] isEqual:@"song"]) continue;
-            if (![r[@"trackId"] isKindOfClass:NSNumber.class] || ![r[@"trackName"] isKindOfClass:NSString.class]) continue;
-            [songs addObject:@{
-                @"id":r[@"trackId"], @"name":r[@"trackName"],
-                @"artist":[r[@"artistName"] isKindOfClass:NSString.class] ? r[@"artistName"] : @"",
-                @"album":[r[@"collectionName"] isKindOfClass:NSString.class] ? r[@"collectionName"] : @"",
-                @"albumId":[r[@"collectionId"] isKindOfClass:NSNumber.class] ? r[@"collectionId"] : @(album),
-                @"duration":@([r[@"trackTimeMillis"] doubleValue] / 1000.0),
-                @"disc":@([r[@"discNumber"] integerValue]), @"number":@([r[@"trackNumber"] integerValue]),
-                @"artwork":safeArtwork(r[@"artworkUrl100"])}];
+        NSArray *results = [self catalogResults:[NSURL URLWithString:
+            [NSString stringWithFormat:@"https://itunes.apple.com/lookup?id=%ld&entity=song&limit=200", (long)album]]];
+        if (!results) return nil;
+        for (NSDictionary *r in results) {
+            NSDictionary *song = catalogSong(r);
+            if (song) [songs addObject:song];
         }
         [songs sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
             NSInteger d = [a[@"disc"] integerValue] - [b[@"disc"] integerValue];
@@ -394,35 +411,24 @@ static NSString *safeArtwork(id value) {
         [NSURLQueryItem queryItemWithName:@"media" value:@"music"],
         [NSURLQueryItem queryItemWithName:@"entity" value:@"song,album,musicArtist"],
         [NSURLQueryItem queryItemWithName:@"limit" value:@"50"]];
-    id reply = [_covers download:@[search.URL] until:deadline][0];
-    if (reply == NSNull.null) return nil;
-    NSDictionary *parsed = [NSJSONSerialization JSONObjectWithData:reply options:0 error:nil];
-    if (![parsed isKindOfClass:NSDictionary.class] || ![parsed[@"results"] isKindOfClass:NSArray.class]) return nil;
-    NSMutableArray *songs = [NSMutableArray array], *albums = [NSMutableArray array], *artists = [NSMutableArray array];
-    for (NSDictionary *r in parsed[@"results"]) {
-        if (![r isKindOfClass:NSDictionary.class]) continue;
+    NSArray *results = [self catalogResults:search.URL];
+    if (!results) return nil;
+    NSMutableArray *albums = [NSMutableArray array], *artists = [NSMutableArray array];
+    for (NSDictionary *r in results) {
         NSString *type = r[@"wrapperType"];
-        if (songs.count < 15 && [r[@"kind"] isEqual:@"song"] &&
-            [r[@"trackId"] isKindOfClass:NSNumber.class] && [r[@"trackName"] isKindOfClass:NSString.class]) {
-            [songs addObject:@{
-                @"id":r[@"trackId"], @"name":r[@"trackName"],
-                @"artist":[r[@"artistName"] isKindOfClass:NSString.class] ? r[@"artistName"] : @"",
-                @"album":[r[@"collectionName"] isKindOfClass:NSString.class] ? r[@"collectionName"] : @"",
-                @"albumId":[r[@"collectionId"] isKindOfClass:NSNumber.class] ? r[@"collectionId"] : @0,
-                @"duration":@([r[@"trackTimeMillis"] doubleValue] / 1000.0),
-                @"artwork":safeArtwork(r[@"artworkUrl100"])}];
+        NSDictionary *song = catalogSong(r);
+        if (song) {
+            if (songs.count < 15) [songs addObject:song];
         } else if (albums.count < 10 && [type isEqual:@"collection"] &&
                    [r[@"collectionId"] isKindOfClass:NSNumber.class] && [r[@"collectionName"] isKindOfClass:NSString.class]) {
             [albums addObject:@{
                 @"id":r[@"collectionId"], @"name":r[@"collectionName"],
-                @"artist":[r[@"artistName"] isKindOfClass:NSString.class] ? r[@"artistName"] : @"",
-                @"count":@([r[@"trackCount"] integerValue]),
+                @"artist":string(r[@"artistName"]), @"count":@([r[@"trackCount"] integerValue]),
                 @"artwork":safeArtwork(r[@"artworkUrl100"])}];
         } else if (artists.count < 6 && [type isEqual:@"artist"] &&
                    [r[@"artistId"] isKindOfClass:NSNumber.class] && [r[@"artistName"] isKindOfClass:NSString.class]) {
             [artists addObject:@{
-                @"id":r[@"artistId"], @"name":r[@"artistName"],
-                @"genre":[r[@"primaryGenreName"] isKindOfClass:NSString.class] ? r[@"primaryGenreName"] : @""}];
+                @"id":r[@"artistId"], @"name":r[@"artistName"], @"genre":string(r[@"primaryGenreName"])}];
         }
     }
     return @{@"songs":songs, @"albums":albums, @"artists":artists};
