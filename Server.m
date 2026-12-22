@@ -29,6 +29,9 @@ static const unsigned char smallIcon[] = {
 static const unsigned char largeIcon[] = {
 #embed "web/icon-512.png"
 };
+static const unsigned char titleFont[] = {
+#embed "web/figtree.woff2"
+};
 
 static_assert(sizeof(PLAYER_BUILD_ID) == 65, "Missing build fingerprint");
 static NSString *const uiVersion = @PLAYER_BUILD_ID;
@@ -57,6 +60,7 @@ static NSDictionary *publicAssets(void) {
             @"/sw.js": @[@"text/javascript", [NSData dataWithBytes:worker length:sizeof worker]],
             @"/icon-192.png": @[@"image/png", [NSData dataWithBytes:smallIcon length:sizeof smallIcon]],
             @"/icon-512.png": @[@"image/png", [NSData dataWithBytes:largeIcon length:sizeof largeIcon]],
+            @"/figtree.woff2": @[@"font/woff2", [NSData dataWithBytes:titleFont length:sizeof titleFont]],
         };
     });
     return assets;

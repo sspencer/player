@@ -1199,9 +1199,11 @@ const defaultBackground = $('fallback').toDataURL('image/jpeg',.6);
 $('miniCover').src=$('blur').src=defaultBackground;
 
 function resetTheme() {
+  if(desktop) openField($('fallback'));
   for (const prop of ['--accent','--wash','--ink','--glow','--second','--text','--stripe','--stripe2','--stripe3']) document.body.style.removeProperty(prop);
 }
 function theme(image) {
+  if(desktop) openField(image);
   const swatch=document.createElement('canvas');
   swatch.width=swatch.height=32;
   const ctx=swatch.getContext('2d');

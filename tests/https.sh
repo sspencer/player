@@ -36,6 +36,7 @@ sed -E 's/data-ui-version="[a-f0-9]{64}"/data-ui-version="__UI_VERSION__"/' "$tm
 request -f "$url/client" >"$tmp/client"
 grep -q 'setPlayerFullscreen' "$tmp/client"
 grep -q 'function desktopArtwork' "$tmp/client"
+request -f "$url/figtree.woff2" | cmp - web/figtree.woff2
 test "$(request -o /dev/null -w '%{http_code}' "$url/events")" = 401
 # The initial SSE comment arrives before Music supplies its first snapshot.
 request -N -H 'Authorization: Bearer test' "$url/events" 2>/dev/null | head -n 1 >"$tmp/first"

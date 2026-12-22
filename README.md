@@ -60,6 +60,12 @@ borderless layout, keyboard shortcuts, and cover handling. Both use WebKit to
 load `/client` from the Player server. Audio stays on the server. The clients
 keep the display awake during playback and retry failed connections.
 
+In landscape windows the cover fills the right side and its colors set the
+background and text, always with readable contrast. Titles use at most two
+lines: they shrink to fit, then end with an ellipsis. The typeface is
+[Figtree](https://github.com/erikdkennedy/figtree), served by Player under the
+[SIL Open Font License](web/figtree-OFL.txt).
+
 To upgrade from a version that bundled the desktop interface, update the
 server first and rebuild each native client once. Keep the server address
 in `client.ini` unchanged. The apps append `/client` automatically. Future

@@ -1,11 +1,17 @@
+@font-face {
+    font-family: Figtree;
+    src: url(/figtree.woff2) format("woff2");
+    font-weight: 300 900;
+}
+body { font-family: Figtree, system-ui, sans-serif; }
+
 #refresh, .decks, #finish, .deckKeys, .deckKeys + dd {
     display: none !important;
 }
 #find { margin-left: auto !important; }
 
-/* Keep the server's compact layout for small windows. On ultrawide screens
-   size the square by height and give the song a wider, bounded column. */
-@media (min-width: 1050px) and (min-height: 631px) {
+/* Portrait windows keep the server's stacked layout, enlarged when there is room. */
+@media (orientation: portrait) and (min-width: 1050px) {
     main {
         width: min(86vw, 184vh, 1760px) !important;
         grid-template-columns: min(39vw, 76vh, 760px) 46% !important;
@@ -38,46 +44,178 @@
     .times, .level { font-size: 15px !important; }
 }
 
-/* A scaled half-screen tile can be narrower than the web player's phone
-   breakpoint. Keep the transport beside the cover in landscape windows. */
-@media (orientation: landscape) and (min-width: 520px) and (max-width: 1049px) {
-    .ambience:before {
-        background: linear-gradient(105deg, transparent, var(--ink) 74%),
-                    radial-gradient(ellipse at 10% 20%, var(--glow), transparent 75%) !important;
+/* Open Field: the cover's edge color fills the window and the title takes the
+   space. client.js sets --field, --type and --head with checked contrast.
+   One --u is a pixel on a 1920 by 720 screen. */
+@media (orientation: landscape) {
+    body {
+        --u: min(100vh / 720, 100vw / 1600);
+        --cover: min(100vh, 50vw);
+        --button: max(32px, 76 * var(--u));
+        --play: max(44px, 104 * var(--u));
+        background: var(--field);
     }
-    header { position: absolute !important; padding: 1.6vh 4vw !important; }
-    .brand { font-size: 17px !important; gap: 7px !important; }
-    .brand svg { width: 25px !important; }
-    #expand { margin-right: -8px !important; }
-    main {
-        width: 92vw !important;
-        min-height: 100svh !important;
-        padding: 52px 0 4vh !important;
-        grid-template-columns: 46% 48% !important;
-        gap: 0 !important;
-        align-content: center !important;
+    .ambience, .brand, .device, .album svg, .playing #state { display: none; }
+    header, main {
+        --ink: var(--field);
+        --text: var(--type);
+        --quiet: var(--type);
+        --accent: var(--head);
+        color: var(--type);
     }
-    .sleeve { width: 100% !important; max-width: 76vh !important; }
-    .caption { font-size: 10px !important; margin-bottom: 2vh !important; }
+    main { display: block; width: auto; min-height: 0; padding: 0; }
+
+    [data-deck=artwork] .sleeve {
+        position: fixed;
+        inset: 0 0 0 auto;
+        width: var(--cover);
+        max-width: none;
+        height: 100vh;
+        aspect-ratio: auto;
+    }
+    .cover, .listing { border: 0; border-radius: 0; box-shadow: none; }
+    .cover { background: var(--field); }
+    .cover:after {
+        box-shadow: none;
+        background: linear-gradient(90deg, var(--field), color-mix(in srgb, var(--field) 75%, transparent) 10%, transparent 29%);
+    }
+    .flipmark { width: max(36px, 42 * var(--u)); height: max(36px, 42 * var(--u)); }
+    .listing { background: var(--field); }
+    #tracks li { border-color: color-mix(in srgb, var(--type) 26%, transparent); }
+
+    .panel {
+        position: fixed;
+        inset: 0 var(--cover) 0 0;
+        display: grid;
+        grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr) auto;
+        padding: calc(40 * var(--u)) calc(16 * var(--u)) calc(28 * var(--u)) calc(64 * var(--u));
+    }
+    .song, .song > [aria-live] { display: contents; }
+    #artist, .album {
+        grid-column: 1;
+        margin: 0;
+        padding-right: 24px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--type);
+        letter-spacing: -.01em;
+    }
+    #artist { grid-row: 1; font-size: max(15px, 40 * var(--u)); font-weight: 700; line-height: 1.2; }
+    .album { grid-row: 2; min-height: 1.4em; font-size: max(12px, 26 * var(--u)); font-weight: 500; line-height: 1.4; }
+
+    /* The last 48 units belong to the full screen button. */
+    .caption {
+        grid-area: 1 / 2;
+        height: max(32px, 48 * var(--u));
+        margin: 0 max(36px, 60 * var(--u)) 0 0;
+        gap: max(14px, 36 * var(--u));
+        color: var(--type);
+        font-size: max(12px, 24 * var(--u));
+        font-weight: 600;
+        letter-spacing: normal;
+        text-transform: none;
+    }
+    #find, #browse {
+        height: 100%;
+        min-height: 32px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: none;
+        color: inherit;
+        font: inherit;
+    }
+    :is(#find, #browse) svg { display: none; }
+    :is(#find, #browse):hover { text-decoration: underline; text-underline-offset: .3em; }
+    header { inset: calc(40 * var(--u)) calc(var(--cover) + 16 * var(--u)) auto auto; padding: 0; }
+    #expand { width: max(32px, 48 * var(--u)); height: max(32px, 48 * var(--u)); margin: 0; }
+    #expand svg { width: 60%; height: 60%; }
+    #expand:before { display: none; }
+
+    /* Two lines at most. client.js picks the largest size that fits, and
+       .cropped ends the title with an ellipsis at the smallest. */
     #title {
-        font-size: clamp(26px, 5vw, 43px) !important;
+        grid-area: 3 / 1 / 4 / 3;
+        align-self: center;
+        margin-left: -.04em;
+        padding: .1em 0; /* keeps descenders off the progress bar */
+        color: var(--head);
+        font-size: calc(64 * var(--u));
+        font-weight: 800;
+        line-height: 1.04;
+        letter-spacing: -.035em;
+        overflow-wrap: normal;
+    }
+    #title.cropped {
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         overflow: hidden;
+        overflow-wrap: anywhere;
+        text-wrap: wrap;
+        line-height: 1.2;
+        padding: 0;
     }
-    #title.long { font-size: clamp(21px, 4vw, 32px) !important; }
-    #artist {
-        font-size: clamp(16px, 2.8vw, 22px) !important;
-        margin-top: 6px !important;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+
+    .timeline { grid-area: 4 / 1 / 5 / 3; margin: 0; }
+    .timeline, .level { --fill: var(--type); }
+    input[type=range] { height: max(24px, 40 * var(--u)); background: none; border-radius: 6px; }
+    input[type=range]::-webkit-slider-runnable-track {
+        height: var(--bar);
+        border-radius: 99px;
+        background: linear-gradient(to right, var(--fill) var(--progress, 0%), color-mix(in srgb, var(--fill) 30%, var(--field)) var(--progress, 0%));
     }
-    .album { margin-top: 4px !important; font-size: 14px !important; }
-    .timeline { margin-top: 2vh !important; }
-    .transport { margin: 1.6vh -7px !important; }
-    #toggle { width: clamp(48px, 12vh, 66px) !important; height: clamp(48px, 12vh, 66px) !important; }
-    #toggle svg { width: 26px !important; }
-    .transport button:not(.mode):not(#toggle) svg { width: 24px !important; }
+    input[type=range]::-webkit-slider-thumb { width: var(--bar); height: var(--bar); background: none; box-shadow: none; }
+    #seek { --bar: max(6px, 14 * var(--u)); }
+    #volume { --bar: max(6px, 14 * var(--u)); flex: 1; }
+    #volume::-webkit-slider-thumb {
+        --knob: max(18px, 34 * var(--u));
+        width: var(--knob);
+        height: var(--knob);
+        margin-top: calc((var(--bar) - var(--knob)) / 2);
+        background: var(--fill);
+    }
+    #percent { min-width: 2.6em; color: var(--type); font-size: max(12px, 26 * var(--u)); font-weight: 600; }
+    .times { color: var(--type); font-size: max(12px, 30 * var(--u)); font-weight: 600; line-height: 1.2; }
+
+    .transport {
+        grid-area: 5 / 1 / 6 / 3;
+        justify-self: start;
+        align-items: center;
+        gap: calc(20 * var(--u));
+        margin: calc(8 * var(--u)) 0 0 calc(-20 * var(--u));
+    }
+    .transport button, #mute { width: var(--button); height: var(--button); }
+    .transport button svg { width: 50%; height: 50%; }
+    :is(.transport .mode, #mute) svg { width: 42%; height: 42%; }
+    #toggle { width: var(--play); height: var(--play); background: var(--type); color: var(--field); box-shadow: none; }
+    #toggle svg { width: 46%; height: 46%; }
+    /* The volume takes all the width right of the transport. */
+    .level {
+        grid-area: 5 / 1 / 6 / 3;
+        gap: calc(8 * var(--u));
+        margin: calc(8 * var(--u)) 0 0 calc(4 * var(--button) + var(--play) + 80 * var(--u));
+    }
+    main button:hover, header button:hover { background: color-mix(in srgb, var(--type) 14%, transparent); }
+    main :is(#find, #browse):hover { background: none; }
+    main #toggle:hover { background: var(--type); }
+}
+/* Half-screen tiles and 16:9 windows are narrow but have height to spare: Search
+   and Playlists sit above the artist, and the volume gets a full-width row. */
+@media (orientation: landscape) and (max-aspect-ratio: 5/2) {
+    .panel { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto; }
+    .caption { grid-area: 1 / 1 / 2 / 3; margin-bottom: calc(16 * var(--u)); }
+    #artist { grid-area: 2 / 1 / 3 / 3; }
+    .album { grid-area: 3 / 1 / 4 / 3; }
+    #title { grid-area: 4 / 1 / 5 / 3; }
+    .timeline { grid-area: 5 / 1 / 6 / 3; }
+    .transport { grid-area: 6 / 1 / 7 / 3; justify-self: stretch; margin-right: calc(-20 * var(--u)); }
+    .level { grid-area: 7 / 1 / 8 / 3; margin-left: calc(-20 * var(--u)); }
+}
+/* The library opens over the cover, so the song stays in view. */
+@media (orientation: landscape) and (min-width: 881px) {
+    #library { width: max(var(--cover), 440px); }
+    body:has(#library[open]) :is(.panel, .tools) { visibility: visible; }
+    body:has(#library[open]) .sleeve { transform: none; }
 }
