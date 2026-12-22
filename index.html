@@ -250,10 +250,13 @@ body[data-vinyl=color] .disc,body[data-vinyl=marble] .disc{background:repeating-
 #backTabs button{width:auto;height:28px;padding:0 12px;border-radius:14px;font-size:12px;color:var(--quiet);box-shadow:inset 0 0 0 1px #fff3}
 #backTabs [aria-selected=true]{color:var(--ink);background:var(--accent);box-shadow:none}
 #lyrics{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;margin:10px 0 0;white-space:pre-line;font-size:clamp(12px,3.8cqw,16px);line-height:1.55}
-#tracks li{display:flex;gap:9px;padding:7px 0;border-top:1px solid #fff2;align-items:baseline}
+#tracks li{display:flex;gap:9px;padding:7px 8px;border-top:1px solid #fff2;align-items:baseline}
 #tracks span{color:var(--quiet);font-size:.85em;min-width:1.5em}
 #tracks strong{font-weight:500;flex:1;overflow-wrap:anywhere}
-#tracks [aria-current]{color:var(--accent)}
+#tracks [aria-current]{color:var(--ink);background:var(--accent);border-color:transparent;border-radius:7px}
+#tracks [aria-current] span{color:inherit}
+#tracks [aria-current] strong{font-weight:700}
+#tracks [aria-current] strong:before{content:"";display:inline-block;width:.65em;height:.75em;margin-right:.5em;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
 /* Cassette shell and molded details, scaled to the width of the tape. */
 .tape,body:not([data-deck=vinyl]) .sleeve:before,body:not([data-deck=vinyl]) :is(.tonearm,.disc){display:none}
 [data-deck=tape] .jacket{width:154%}
@@ -1089,9 +1092,12 @@ async function loadLyrics(t) {
 }
 function showTracks(list,tracks,t) {
   const multi=tracks.some(track=>track.disc>1);
+  // An album can repeat a title, so prefer the row with the same track number.
+  const named=tracks.filter(track=>track.name===t.name);
+  const playing=named.find(track=>track.number===t.number) || named[0];
   tracks.forEach((track,i)=>{
     const row=document.createElement('li');
-    if(track.name===t.name) row.setAttribute('aria-current','true');
+    if(track===playing) row.setAttribute('aria-current','true');
     for(const [tag,value] of [['span',(multi?(track.disc||1)+'.':'')+(track.number??(i+1))],['strong',track.name],['span',track.duration?clock(track.duration):'']]){
       const el=document.createElement(tag);
       el.textContent=value;

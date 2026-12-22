@@ -82,6 +82,7 @@ body { font-family: Figtree, system-ui, sans-serif; }
     .flipmark { width: max(36px, 42 * var(--u)); height: max(36px, 42 * var(--u)); }
     .listing { background: var(--field); }
     #tracks li { border-color: color-mix(in srgb, var(--type) 26%, transparent); }
+    #tracks [aria-current] { background: var(--type); }
 
     .panel {
         position: fixed;
