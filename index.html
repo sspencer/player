@@ -970,7 +970,8 @@ function showStatus() {
   put('libraryStatus',text);
 }
 function selectCategory(group) {
-  if(albumView || catalogAlbumView) lookup?.abort();
+  if(albumView) lookup?.abort();
+  if(catalogAlbumView) catalogLookup?.abort();
   category=group;
   artistView=albumView=catalogAlbumView=null;
   drawResults();
@@ -1001,14 +1002,14 @@ async function loadResults(params,album) {
     } else {
       matches=tracks;
       matchedPlaylists=data.playlists || [];
-      // This tab shows no library results, so leave its list alone.
-      if(category==='Apple Music') return;
+      // These views show no library results, so leave their lists alone.
+      if(category==='Apple Music' || catalogAlbumView) return;
     }
     drawResults();
   } catch {
     if(controller.signal.aborted) return;
     if(playlists || album) put('libraryStatus',playlists?'Couldn’t load playlists. Reopen to try again.':'Couldn’t search Music. Try again.');
-    else { libraryError=true;showStatus(); }
+    else { libraryError=true;if(!catalogAlbumView) showStatus(); }
   }
 }
 async function loadCatalog(term) {
@@ -1030,8 +1031,8 @@ async function loadCatalog(term) {
   if(!artistView && !albumView && !catalogAlbumView) { drawCatalog();showStatus(); }
 }
 async function loadCatalogAlbum(album) {
-  lookup?.abort();
-  const controller=lookup=new AbortController();
+  // The catalog search has finished, but the library search may still run.
+  const controller=catalogLookup=new AbortController();
   catalogAlbumView={album,songs:[]};
   clearResults();
   $('backResults').hidden=false;
@@ -1085,9 +1086,8 @@ async function playItem(kind,item) {
 }
 for(const tab of filters) tab.onclick=()=>selectCategory(tab.textContent);
 $('backResults').onclick=()=>{
-  lookup?.abort();
-  if(catalogAlbumView) catalogAlbumView=null;
-  else if(albumView) albumView=null; else artistView=null;
+  if(catalogAlbumView) { catalogLookup?.abort();catalogAlbumView=null; }
+  else { lookup?.abort();if(albumView) albumView=null; else artistView=null; }
   drawResults();
 };
 query.oninput=()=>{
