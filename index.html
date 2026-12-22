@@ -750,7 +750,7 @@ $('finish').onclick=()=>{
 // Library search and playlists. Keep the result set only while the drawer is open.
 const library=$('library'), query=$('query'), results=$('results');
 const tabs=library.querySelector('.tabs'), filters=tabs.querySelectorAll('button');
-let searchTimer, catalogTimer, lookup, catalogLookup, pendingPlay, matches=[], matchedPlaylists=[], catalog=null, catalogError=false, category='All', artistView, albumView, catalogAlbumView;
+let searchTimer, catalogTimer, lookup, catalogLookup, pendingPlay, matches=null, matchedPlaylists=[], libraryError=false, catalog=null, catalogError=false, category='All', artistView, albumView, catalogAlbumView;
 const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const albumKey=t=>JSON.stringify([t.album,t.albumArtist]);
 const byName=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
@@ -905,7 +905,7 @@ function drawResults() {
   }
   if(catalogAlbumView) {
     section('Songs',catalogAlbumView.songs,true);
-    put('libraryStatus',catalogAlbumView.album.name+' · Apple Music');
+    showStatus();
     return;
   }
   const term=fold(query.value.trim());
@@ -918,8 +918,7 @@ function drawResults() {
       section('Albums',catalog.albums,true);
       section('Artists',catalog.artists,true);
     }
-    put('libraryStatus',!term?'Search Apple Music.':catalogLookup?'Searching Apple Music…'
-      :catalogError?'Apple Music catalog unavailable.':!results.childElementCount?'No Apple Music matches.':'Apple Music · Opens in Music on your Mac');
+    showStatus();
     return;
   }
   const songs=[],albums=new Map(),artists=new Map();
@@ -927,7 +926,7 @@ function drawResults() {
     if(!map.has(key)) map.set(key,{name,track:t,count:0});
     map.get(key).count++;
   }
-  for(const t of albumView || matches) {
+  for(const t of albumView || matches || []) {
     if(!albumView && artistView && t.artist!==artistView && t.albumArtist!==artistView) continue;
     if(t.name) songs.push(t);
     if(albumView) continue;
@@ -951,9 +950,24 @@ function drawResults() {
     section('Albums',catalog.albums,true,'Apple Music · Albums');
     section('Artists',catalog.artists,true,'Apple Music · Artists');
   }
-  put('libraryStatus',!term?'Search the Music library and Apple Music.'
-    :!results.childElementCount?(catalogLookup?'Searching Apple Music…':'No matches found.')
-    :albumView?albumView[0].album+' · Plays in album order':artistView||'');
+  showStatus();
+}
+// Library and catalog searches finish in either order. Each stays null until
+// it answers, so an empty list never reads as "no matches" too early.
+function showStatus() {
+  const found=results.childElementCount, waiting=!catalog && !catalogError;
+  let text='';
+  if(catalogAlbumView) text=catalogAlbumView.album.name+' · Apple Music';
+  else if(albumView) text=albumView[0].album+' · Plays in album order';
+  else if(artistView) text=artistView;
+  else if(!query.value.trim()) text=category==='Apple Music'?'Search Apple Music.':'Search the Music library and Apple Music.';
+  else if(category==='Apple Music') text=waiting?'Searching Apple Music…':catalogError?'Apple Music catalog unavailable.'
+    :found?'Apple Music · Opens in Music on your Mac':'No Apple Music matches.';
+  else if(libraryError) text='Couldn’t search Music. Try again.';
+  else if(!matches) text='Searching…';
+  else if(!found) text=category!=='All'?'No matches found.':waiting?'Searching Apple Music…'
+    :catalogError?'No matches in the library. Apple Music is unavailable.':'No matches found.';
+  put('libraryStatus',text);
 }
 function selectCategory(group) {
   if(albumView || catalogAlbumView) lookup?.abort();
@@ -990,7 +1004,9 @@ async function loadResults(params,album) {
     }
     drawResults();
   } catch {
-    if(!controller.signal.aborted) put('libraryStatus',playlists?'Couldn’t load playlists. Reopen to try again.':'Couldn’t search Music. Try again.');
+    if(controller.signal.aborted) return;
+    if(playlists || album) put('libraryStatus',playlists?'Couldn’t load playlists. Reopen to try again.':'Couldn’t search Music. Try again.');
+    else { libraryError=true;showStatus(); }
   }
 }
 async function loadCatalog(term) {
@@ -1003,12 +1019,10 @@ async function loadCatalog(term) {
     if(!response.ok) throw Error();
     const data=await response.json();
     if(controller.signal.aborted) return;
-    catalogLookup=null;
     catalog=data;
     if(!artistView && !albumView && !catalogAlbumView) drawResults();
   } catch {
     if(controller.signal.aborted) return;
-    catalogLookup=null;
     catalogError=true;
     if(!artistView && !albumView && !catalogAlbumView && (category==='Apple Music' || !results.childElementCount)) drawResults();
   }
@@ -1083,8 +1097,8 @@ query.oninput=()=>{
   clearTimeout(catalogTimer);
   lookup?.abort();
   catalogLookup?.abort();
-  catalogLookup=null;
-  matches=[];
+  matches=null;
+  libraryError=false;
   matchedPlaylists=[];
   catalog=null;
   catalogError=false;
@@ -1122,7 +1136,8 @@ function resetLibrary() {
   catalogLookup=null;
   clearTimeout(searchTimer);
   clearTimeout(catalogTimer);
-  matches=[];
+  matches=null;
+  libraryError=false;
   matchedPlaylists=[];
   catalog=null;
   catalogError=false;
