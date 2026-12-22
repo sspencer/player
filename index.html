@@ -750,8 +750,9 @@ $('finish').onclick=()=>{
 // Library search and playlists. Keep the result set only while the drawer is open.
 const library=$('library'), query=$('query'), results=$('results');
 const tabs=library.querySelector('.tabs'), filters=tabs.querySelectorAll('button');
-let searchTimer, catalogTimer, lookup, catalogLookup, pendingPlay, matches=null, matchedPlaylists=[], libraryError=false, catalog=null, catalogError=false, category='All', artistView, albumView, catalogAlbumView;
+let searchTimer, catalogTimer, lookup, catalogLookup, pendingPlay, matches=null, matchedPlaylists=[], catalog=null, category='All', artistView, albumView, catalogAlbumView;
 const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+const queryWords=()=>fold(query.value).split(/\s+/).filter(Boolean);
 const albumKey=t=>JSON.stringify([t.album,t.albumArtist]);
 const byName=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 const order=(a,b)=>byName.compare(a.name,b.name);
@@ -814,7 +815,8 @@ function resultRow(group,item,fromCatalog) {
     '<span class="copy"><strong></strong><small></small></span>'+
     (playable?'<time></time><span class="start"><svg class="solid" viewBox="0 0 24 24"><use href="#play"/></svg></span>':
     '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>');
-  const track=playable || fromCatalog ? item : item.track;
+  const track=playable ? item : item.track;
+  if(song) row.querySelector('time').textContent=item.duration?clock(item.duration):'';
   let subtitle;
   if(playlist) {
     subtitle=item.smart?'Smart Playlist':'Playlist';
@@ -841,13 +843,10 @@ function resultRow(group,item,fromCatalog) {
   const description=[item.name,subtitle].filter(Boolean).join(' — ');
   label(row,fromCatalog?'Open '+description+(group==='Albums'?'':' in Music'):(playable?'Play ':'Open ')+description);
   if(fromCatalog) {
-    if(song) {
-      row.querySelector('time').textContent=item.duration?clock(item.duration):'';
-      row.onclick=()=>openCatalog('song',item);
-    } else if(group==='Albums') row.onclick=()=>loadCatalogAlbum(item);
+    if(song) row.onclick=()=>openCatalog('song',item);
+    else if(group==='Albums') row.onclick=()=>loadCatalogAlbum(item);
     else row.onclick=()=>openCatalog('artist',item);
   } else if(playable) {
-    if(song) row.querySelector('time').textContent=track.duration?clock(track.duration):'';
     // In an album, play from this song onward in album order.
     row.onclick=()=>playItem(playlist?'playlist':albumView?'album':'track',item);
   } else if(group==='Albums') row.onclick=()=>loadResults('album='+track.id,item.name);
@@ -856,12 +855,11 @@ function resultRow(group,item,fromCatalog) {
 }
 
 function filterPlaylists() {
-  const term=fold(query.value.trim());
-  const words=term.split(/\s+/).filter(Boolean);
+  const words=queryWords();
   let count=0;
   for(const row of results.children) {
     const name=fold(row.querySelector('strong').textContent);
-    row.hidden=words.length>0 && !words.every(w=>name.includes(w));
+    row.hidden=!words.every(w=>name.includes(w));
     if(!row.hidden) count++;
   }
   results.scrollTop=0;
@@ -869,16 +867,16 @@ function filterPlaylists() {
     : results.childElementCount?'No matching playlists':'No playlists in Music');
 }
 
-function section(group,items,fromCatalog,title) {
+function section(group,items,fromCatalog) {
   const target=fromCatalog?'Apple Music':group;
   if(!items.length || (!artistView && !albumView && !catalogAlbumView && category!=='All' && category!==target)) return;
+  const compact=!artistView && !albumView && !catalogAlbumView && category==='All';
   const heading=document.createElement('div');
   heading.className='groupTitle';
-  heading.textContent=title || group;
+  heading.textContent=(compact && fromCatalog?'Apple Music · ':'')+group;
   const list=document.createElement('section');
   list.append(heading);
   results.append(list);
-  const compact=!artistView && !albumView && !catalogAlbumView && category==='All';
   let shown=0;
   function addRows() {
     const end=Math.min(items.length,shown+(compact?3:50));
@@ -891,19 +889,12 @@ function section(group,items,fromCatalog,title) {
     else {more.className='more';list.append(more);}
   }
   addRows();
-  if(catalogAlbumView) {
-    const open=document.createElement('button');
-    open.textContent='Open in Music ›';
-    open.onclick=()=>openCatalog('album',catalogAlbumView.album);
-    heading.append(open);
-  }
 }
 function drawCatalog() {
   if(!catalog) return;
-  const prefix=category==='All'?'Apple Music · ':'';
-  section('Songs',catalog.songs,true,prefix+'Songs');
-  section('Albums',catalog.albums,true,prefix+'Albums');
-  section('Artists',catalog.artists,true,prefix+'Artists');
+  section('Songs',catalog.songs,true);
+  section('Albums',catalog.albums,true);
+  section('Artists',catalog.artists,true);
 }
 
 function drawResults() {
@@ -913,11 +904,14 @@ function drawResults() {
   for(const tab of filters) tab.setAttribute('aria-pressed',String(tab.textContent===category));
   if(catalogAlbumView) {
     section('Songs',catalogAlbumView.songs,true);
+    const open=document.createElement('button');
+    open.textContent='Open in Music ›';
+    open.onclick=()=>openCatalog('album',catalogAlbumView.album);
+    results.querySelector('.groupTitle').append(open);
     showStatus();
     return;
   }
-  const term=fold(query.value.trim());
-  const words=term.split(/\s+/).filter(Boolean);
+  const words=queryWords();
   const hasAll=s=>words.length>0 && words.every(w=>s.includes(w));
   const hasAny=s=>words.some(w=>s.includes(w));
   if(category==='Apple Music' && !artistView && !albumView) {
@@ -953,20 +947,20 @@ function drawResults() {
   showStatus();
 }
 // Library and catalog searches finish in either order. Each stays null until
-// it answers, so an empty list never reads as "no matches" too early.
+// it answers and turns false if it fails, so neither reads as "no matches".
 function showStatus() {
-  const found=results.childElementCount, waiting=!catalog && !catalogError;
+  const found=results.childElementCount, waiting=catalog===null;
   let text='';
   if(catalogAlbumView) text=catalogAlbumView.album.name+' · Apple Music';
   else if(albumView) text=albumView[0].album+' · Plays in album order';
   else if(artistView) text=artistView;
   else if(!query.value.trim()) text=category==='Apple Music'?'Search Apple Music.':'Search the Music library and Apple Music.';
-  else if(category==='Apple Music') text=waiting?'Searching Apple Music…':catalogError?'Apple Music catalog unavailable.'
+  else if(category==='Apple Music') text=waiting?'Searching Apple Music…':!catalog?'Apple Music catalog unavailable.'
     :found?'Apple Music · Opens in Music on your Mac':'No Apple Music matches.';
-  else if(libraryError) text='Couldn’t search Music. Try again.';
+  else if(matches===false) text='Couldn’t search Music. Try again.';
   else if(!matches) text='Searching…';
   else if(!found) text=category!=='All'?'No matches found.':waiting?'Searching Apple Music…'
-    :catalogError?'No matches in the library. Apple Music is unavailable.':'No matches found.';
+    :!catalog?'No matches in the library. Apple Music is unavailable.':'No matches found.';
   put('libraryStatus',text);
 }
 function selectCategory(group) {
@@ -1001,7 +995,7 @@ async function loadResults(params,album) {
       albumView=tracks;
     } else {
       matches=tracks;
-      matchedPlaylists=data.playlists || [];
+      matchedPlaylists=data.playlists;
       // These views show no library results, so leave their lists alone.
       if(category==='Apple Music' || catalogAlbumView) return;
     }
@@ -1009,13 +1003,11 @@ async function loadResults(params,album) {
   } catch {
     if(controller.signal.aborted) return;
     if(playlists || album) put('libraryStatus',playlists?'Couldn’t load playlists. Reopen to try again.':'Couldn’t search Music. Try again.');
-    else { libraryError=true;if(!catalogAlbumView) showStatus(); }
+    else { matches=false;if(!catalogAlbumView) showStatus(); }
   }
 }
 async function loadCatalog(term) {
-  catalogLookup?.abort();
   const controller=catalogLookup=new AbortController();
-  catalogError=false;
   try {
     const response=await request('/catalog/search?q='+encodeURIComponent(term),'GET',controller.signal);
     if(response.status===401) { library.close();askForToken();return; }
@@ -1025,7 +1017,7 @@ async function loadCatalog(term) {
     catalog=data;
   } catch {
     if(controller.signal.aborted) return;
-    catalogError=true;
+    catalog=false;
   }
   // Add to the list instead of redrawing it, which would lose the listener's place.
   if(!artistView && !albumView && !catalogAlbumView) { drawCatalog();showStatus(); }
@@ -1050,40 +1042,27 @@ async function loadCatalogAlbum(album) {
     if(!controller.signal.aborted) put('libraryStatus','Couldn’t load album from Apple Music.');
   }
 }
-async function openCatalog(kind,item) {
+async function sendToMac(item,path,starting,failed,done) {
   if(results.inert) return;
   results.inert=true;
   pendingPlay=item;
-  put('libraryStatus','Opening '+item.name+' in Music…');
+  put('libraryStatus',starting);
   try {
-    const response=await request('/catalog/open?kind='+kind+'&id='+item.id,'POST');
+    const response=await request(path+'id='+item.id,'POST');
     if(pendingPlay!==item || !library.open) return;
     if(response.status===401) { library.close();askForToken();return; }
     const data=await response.json();
     if(pendingPlay!==item || !library.open) return;
-    if(!response.ok) {put('libraryStatus',data.error || 'Couldn’t open in Music.');return;}
+    if(!response.ok) {put('libraryStatus',data.error || failed);return;}
     library.close();
-    notice('Opened '+item.name+' in Music');
+    notice(done(data));
   } catch {if(pendingPlay===item) put('libraryStatus','Couldn’t reach the player.');}
   finally {if(pendingPlay===item) { pendingPlay=null; results.inert=false; }}
 }
-async function playItem(kind,item) {
-  if(results.inert) return;
-  results.inert=true;
-  pendingPlay=item;
-  put('libraryStatus','Starting '+item.name+'…');
-  try {
-    const response=await request('/'+kind+'/play?id='+item.id,'POST');
-    if(pendingPlay!==item || !library.open) return;
-    if(response.status===401) { library.close();askForToken();return; }
-    const data=await response.json();
-    if(pendingPlay!==item || !library.open) return;
-    if(!response.ok) {put('libraryStatus',data.error || 'Couldn’t start playback.');return;}
-    library.close();
-    notice('Playing '+data.name);
-  } catch {if(pendingPlay===item) put('libraryStatus','Couldn’t reach the player.');}
-  finally {if(pendingPlay===item) { pendingPlay=null; results.inert=false; }}
-}
+const openCatalog=(kind,item)=>sendToMac(item,'/catalog/open?kind='+kind+'&','Opening '+item.name+' in Music…',
+  'Couldn’t open in Music.',()=>'Opened '+item.name+' in Music');
+const playItem=(kind,item)=>sendToMac(item,'/'+kind+'/play?','Starting '+item.name+'…',
+  'Couldn’t start playback.',data=>'Playing '+data.name);
 for(const tab of filters) tab.onclick=()=>selectCategory(tab.textContent);
 $('backResults').onclick=()=>{
   if(catalogAlbumView) { catalogLookup?.abort();catalogAlbumView=null; }
@@ -1095,18 +1074,7 @@ query.oninput=()=>{
     if(results.childElementCount) filterPlaylists();
     return;
   }
-  clearTimeout(searchTimer);
-  clearTimeout(catalogTimer);
-  lookup?.abort();
-  catalogLookup?.abort();
-  matches=null;
-  libraryError=false;
-  matchedPlaylists=[];
-  catalog=null;
-  catalogError=false;
-  artistView=albumView=catalogAlbumView=null;
-  clearResults();
-  $('backResults').hidden=true;
+  resetSearch();
   const term=query.value.trim();
   if(!term) { drawResults();return; }
   put('libraryStatus','Searching…');
@@ -1116,7 +1084,6 @@ query.oninput=()=>{
 function openLibrary(playlists) {
   resetLibrary();
   tabs.hidden=playlists;
-  $('backResults').hidden=true;
   put('libraryTitle',playlists?'Playlists':'Search library');
   query.placeholder=playlists?'Search playlists':'Songs, albums, artists, and playlists';
   query.setAttribute('aria-label',playlists?'Search playlists':'Search library');
@@ -1132,18 +1099,17 @@ library.onclose=()=>{ if(!library.open) resetLibrary(); };
 function resetLibrary() {
   pendingPlay=null;
   results.inert=false;
-  lookup?.abort();
-  lookup=null;
-  catalogLookup?.abort();
-  catalogLookup=null;
+  resetSearch();
+}
+function resetSearch() {
   clearTimeout(searchTimer);
   clearTimeout(catalogTimer);
-  matches=null;
-  libraryError=false;
+  lookup?.abort();
+  catalogLookup?.abort();
+  matches=catalog=null;
   matchedPlaylists=[];
-  catalog=null;
-  catalogError=false;
   artistView=albumView=catalogAlbumView=null;
+  $('backResults').hidden=true;
   clearResults();
 }
 $('miniToggle').onclick=()=>command('toggle');

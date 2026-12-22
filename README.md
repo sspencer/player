@@ -226,7 +226,8 @@ customize the deck. Each browser remembers your display mode and finishes.
 
 Search and Playlists share a right-hand panel that fills the screen on
 smaller devices. Where the panel hides the main controls, a mini player at
-the bottom lets you pause, resume, or skip while browsing. Press **Esc** or tap **×** to close the panel.
+the bottom lets you pause, resume, or skip while browsing. Press **Esc** or
+tap **×** to close the panel.
 
 ### Playlists
 

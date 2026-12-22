@@ -65,6 +65,21 @@ static BOOL sameTitle(NSString *a, NSString *b) {
     return a.length && b.length && ([a hasPrefix:b] || [b hasPrefix:a]);
 }
 
+NSArray<NSDictionary *> *catalogEntries(id reply) {
+    if (reply == NSNull.null) return nil;
+    NSDictionary *json = [NSJSONSerialization JSONObjectWithData:reply options:0 error:nil];
+    if (![json isKindOfClass:NSDictionary.class] || ![json[@"results"] isKindOfClass:NSArray.class]) return nil;
+    NSMutableArray *entries = [NSMutableArray array];
+    for (id entry in json[@"results"])
+        if ([entry isKindOfClass:NSDictionary.class]) [entries addObject:entry];
+    return entries;
+}
+
+NSURL *coverURL(id link) {
+    NSURL *url = [link isKindOfClass:NSString.class] ? [NSURL URLWithString:link] : nil;
+    return [url.scheme isEqual:@"https"] && [url.host hasSuffix:@".mzstatic.com"] ? url : nil;
+}
+
 @implementation CoverFinder {
     NSURLSession *_session;
     NSCache *_found;
@@ -128,19 +143,16 @@ static BOOL sameTitle(NSString *a, NSString *b) {
     NSMutableArray *queries = [NSMutableArray arrayWithObject:search.URL];
     if (ids.length) [queries addObject:[NSURL URLWithString:[@"https://itunes.apple.com/lookup?id=" stringByAppendingString:ids]]];
     NSMutableArray *results = [NSMutableArray array];
-    for (NSData *reply in [self download:queries until:deadline]) {
-        if ((id)reply == NSNull.null) return nil;
-        NSDictionary *json = [NSJSONSerialization JSONObjectWithData:reply options:0 error:nil];
-        if (![json isKindOfClass:NSDictionary.class] || ![json[@"results"] isKindOfClass:NSArray.class]) return nil;
-        [results addObjectsFromArray:json[@"results"]];
+    for (id reply in [self download:queries until:deadline]) {
+        NSArray *entries = catalogEntries(reply);
+        if (!entries) return nil;
+        [results addObjectsFromArray:entries];
     }
     NSMutableArray *urls = [NSMutableArray array], *names = [NSMutableArray array];
     for (NSDictionary *result in results) {
-        if (![result isKindOfClass:NSDictionary.class]) continue;
-        NSString *link = result[@"artworkUrl100"], *name = result[@"collectionName"];
-        if (![link isKindOfClass:NSString.class] || ![name isKindOfClass:NSString.class]) continue;
-        NSURL *url = [NSURL URLWithString:link];
-        if (![url.scheme isEqual:@"https"] || ![url.host hasSuffix:@".mzstatic.com"]) continue;
+        NSURL *url = coverURL(result[@"artworkUrl100"]);
+        NSString *name = result[@"collectionName"];
+        if (!url || ![name isKindOfClass:NSString.class]) continue;
         [urls addObject:url];
         [names addObject:name];
     }

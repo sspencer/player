@@ -32,6 +32,11 @@
               ids:(NSString *)ids;
 @end
 
+// The entries in an iTunes API reply from download:, or nil if it failed.
+NSArray<NSDictionary *> *catalogEntries(id reply);
+// A cover link from such an entry, or nil unless it is HTTPS on Apple's image host.
+NSURL *coverURL(id link);
+
 @interface Music : NSObject
 @property(nonatomic) CoverFinder *covers;
 - (NSData *)run:(NSString *)action value:(NSInteger)value;

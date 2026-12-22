@@ -173,13 +173,14 @@ static void setupMenu(void) {
     _window.minSize = NSMakeSize(320, 300);
     _window.backgroundColor = [NSColor colorWithSRGBRed:0.063 green:0.059 blue:0.075 alpha:1];
     _window.delegate = self;
-    [_window center];
+    // A requested size neither uses nor replaces the remembered window.
     if (sized) {
         NSRect screen = NSScreen.mainScreen.frame;
         [_window setFrameOrigin:NSMakePoint(NSMidX(screen) - _size.width / 2, NSMidY(screen) - _size.height / 2)];
+    } else {
+        [_window center];
+        [_window setFrameAutosaveName:@"Player Client"];
     }
-    // A requested size neither uses nor replaces the remembered window.
-    if (!sized) [_window setFrameAutosaveName:@"Player Client"];
 
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
