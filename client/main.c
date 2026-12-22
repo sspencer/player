@@ -1,5 +1,6 @@
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
+#include <stdio.h>
 
 typedef enum {
     INHIBIT_NONE,
@@ -224,9 +225,12 @@ static void web_process_terminated(WebKitWebView *, WebKitWebProcessTerminationR
 
 int main(int argc, char **argv) {
     g_autofree char *option_url = NULL;
+    g_autofree char *option_size = NULL;
+    int width = 1280, height = 720;
     gboolean print_url = FALSE;
     GOptionEntry options[] = {
         {"url", 'u', 0, G_OPTION_ARG_STRING, &option_url, "Player server address", "URL"},
+        {"size", 0, 0, G_OPTION_ARG_STRING, &option_size, "Initial window size", "WIDTHxHEIGHT"},
         {"print-url", 0, 0, G_OPTION_ARG_NONE, &print_url, "Print resolved address and exit", NULL},
         {0}
     };
@@ -237,6 +241,11 @@ int main(int argc, char **argv) {
     g_autoptr(GError) error = NULL;
     if (!g_option_context_parse(args, &argc, &argv, &error)) {
         g_printerr("%s\n", error->message);
+        return 2;
+    }
+    char rest;
+    if (option_size && (sscanf(option_size, "%5dx%5d%c", &width, &height, &rest) != 2 || width < 320 || height < 300)) {
+        g_printerr("Expected a window size such as 1920x720, at least 320x300.\n");
         return 2;
     }
     if (argc > 2 || (argc == 2 && option_url)) {
@@ -294,7 +303,7 @@ int main(int argc, char **argv) {
     gtk_init(NULL, NULL);
     window = GTK_WINDOW(gtk_window_new(GTK_WINDOW_TOPLEVEL));
     gtk_window_set_title(window, "Player");
-    gtk_window_set_default_size(window, 1280, 720);
+    gtk_window_set_default_size(window, width, height);
     g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
     g_signal_connect(window, "key-press-event", G_CALLBACK(key_pressed), NULL);
     g_signal_connect(window, "window-state-event", G_CALLBACK(window_state), NULL);

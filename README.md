@@ -85,6 +85,9 @@ launch, run `open "client/Player Client.app" --args https://mini.local:8888`.
 Use **Option-drag** anywhere to move the window, **⌘M** to minimize,
 **⌘W** to close, and **⌘Q** to quit.
 
+Both clients accept `--size WIDTHxHEIGHT` to open at a given size, such as
+`open -n "client/Player Client.app" --args --size 1920x720`.
+
 ### Linux
 
 Install a C23 compiler with `#embed` support (GCC 15 or newer), Make,
@@ -222,8 +225,8 @@ to see the track list. In Vinyl and Cassette modes, tap the palette to
 customize the deck. Each browser remembers your display mode and finishes.
 
 Search and Playlists share a right-hand panel that fills the screen on
-smaller devices. The mini player at the bottom lets you pause, resume,
-or skip while browsing. Press **Esc** or tap **×** to close the panel.
+smaller devices. Where the panel hides the main controls, a mini player at
+the bottom lets you pause, resume, or skip while browsing. Press **Esc** or tap **×** to close the panel.
 
 ### Playlists
 
@@ -721,6 +724,9 @@ The tests use stand-ins for macOS automation, so they leave playback and
 volume unchanged. The worker tests run a small script that never contacts
 Music. With mkcert installed, `make test-https` also checks a live
 loopback server with a disposable certificate and reads the event stream.
+Check interface changes at 1920×720, the main display size, by starting a
+client with `--size 1920x720`.
+
 Run `make -C client test` to build the desktop client and check URL resolution
 on macOS or Linux. Use `make -C client clean` to remove the desktop build
 and `make clean` to remove the server build.

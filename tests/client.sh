@@ -55,6 +55,12 @@ check https://example.com --url https://example.com
 check http://localhost:8888 -u http://localhost:8888
 check 'http://[::1]:8888' --url='http://[::1]:8888'
 check https://example.com:443 https://example.com:443
+check http://music.local --size 1920x720
+check https://example.com --size=1920x720 https://example.com
+for bad in 1920 1920x 1920x720px 1920x-720 200x720 ''; do
+    invalid --size "$bad"
+done
+invalid --size
 invalid --url
 invalid http://one.local http://two.local
 invalid --url http://one.local http://two.local

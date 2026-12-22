@@ -3,18 +3,34 @@
 #import <WebKit/WebKit.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
 
-static NSString *serverAddress(NSArray<NSString *> *args, BOOL *print, NSString **error) {
+static BOOL parseSize(NSString *text, NSSize *size) {
+    int width, height;
+    char rest;
+    if (sscanf(text.UTF8String, "%5dx%5d%c", &width, &height, &rest) != 2 || width < 320 || height < 300) return NO;
+    *size = NSMakeSize(width, height);
+    return YES;
+}
+
+static NSString *serverAddress(NSArray<NSString *> *args, BOOL *print, NSSize *size, NSString **error) {
     NSString *address = nil;
     for (NSUInteger i = 1; i < args.count; i++) {
         NSString *arg = args[i];
         if ([arg isEqual:@"--help"] || [arg isEqual:@"-h"]) {
-            puts("Usage: player-client [--print-url] [-u URL | --url URL | URL]\n"
+            puts("Usage: player-client [--print-url] [--size WIDTHxHEIGHT] [-u URL | --url URL | URL]\n"
                  "Priority: --url or positional URL, PLAYER_URL, "
                  "$XDG_CONFIG_HOME/player/client.ini, http://127.0.0.1:8888");
             return nil;
         }
         if ([arg isEqual:@"--print-url"]) {
             *print = YES;
+            continue;
+        }
+        if ([arg isEqual:@"--size"] || [arg hasPrefix:@"--size="]) {
+            NSString *value = [arg hasPrefix:@"--size="] ? [arg substringFromIndex:7] : ++i < args.count ? args[i] : @"";
+            if (!parseSize(value, size)) {
+                *error = @"Expected a window size such as 1920x720, at least 320x300.";
+                return nil;
+            }
             continue;
         }
         if (address) { *error = @"Specify just one URL. See --help."; return nil; }
@@ -63,9 +79,15 @@ static NSInteger effectivePort(NSURL *url) {
 }
 
 @interface PlayerWindow : NSWindow
+@property(nonatomic) BOOL exactSize;
 @end
 
 @implementation PlayerWindow
+// AppKit shrinks new windows to clear the Dock and menu bar.
+- (NSRect)constrainFrameRect:(NSRect)frame toScreen:(NSScreen *)screen {
+    return _exactSize ? frame : [super constrainFrameRect:frame toScreen:screen];
+}
+
 - (void)sendEvent:(NSEvent *)event {
     if (event.type == NSEventTypeKeyDown) {
         if (event.keyCode == kVK_F11) {
@@ -115,6 +137,7 @@ static void setupMenu(void) {
 
 @interface PlayerClient : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler>
 @property(nonatomic) NSURL *server;
+@property(nonatomic) NSSize size;
 @end
 
 @implementation PlayerClient {
@@ -132,10 +155,13 @@ static void setupMenu(void) {
     NSRect visible = NSScreen.mainScreen.visibleFrame;
     frame.size.width = MIN(frame.size.width, visible.size.width);
     frame.size.height = MIN(frame.size.height, visible.size.height);
+    BOOL sized = _size.width > 0;
+    if (sized) frame.size = _size;
     _window = [[PlayerWindow alloc] initWithContentRect:frame
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView |
                   NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:NO];
+    _window.exactSize = sized;
     _window.releasedWhenClosed = NO;
     _window.title = @"Player Client";
     _window.titleVisibility = NSWindowTitleHidden;
@@ -148,7 +174,12 @@ static void setupMenu(void) {
     _window.backgroundColor = [NSColor colorWithSRGBRed:0.063 green:0.059 blue:0.075 alpha:1];
     _window.delegate = self;
     [_window center];
-    [_window setFrameAutosaveName:@"Player Client"];
+    if (sized) {
+        NSRect screen = NSScreen.mainScreen.frame;
+        [_window setFrameOrigin:NSMakePoint(NSMidX(screen) - _size.width / 2, NSMidY(screen) - _size.height / 2)];
+    }
+    // A requested size neither uses nor replaces the remembered window.
+    if (!sized) [_window setFrameAutosaveName:@"Player Client"];
 
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
@@ -276,7 +307,8 @@ int main(void) {
     @autoreleasepool {
         BOOL print = NO;
         NSString *error = nil;
-        NSString *address = serverAddress(NSProcessInfo.processInfo.arguments, &print, &error);
+        NSSize size = NSZeroSize;
+        NSString *address = serverAddress(NSProcessInfo.processInfo.arguments, &print, &size, &error);
         if (!address) {
             if (error) fprintf(stderr, "%s\n", error.UTF8String);
             return error ? 2 : 0;
@@ -285,6 +317,7 @@ int main(void) {
         [NSApplication sharedApplication];
         PlayerClient * __attribute__((objc_precise_lifetime)) delegate = [PlayerClient new];
         delegate.server = [NSURL URLWithString:address];
+        delegate.size = size;
         NSApp.delegate = delegate;
         [NSApp run];
     }
