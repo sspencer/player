@@ -314,11 +314,15 @@ the back shows the current song when available.
 The four original modes use a two-tone background drawn from the cover.
 When one color dominates, the player uses lighter and darker shades of it.
 The title, artist, and controls pick up the album colors in all five modes.
-When the song changes, it keeps the previous cover briefly while checking for
-a new one, then falls back to a locally drawn sunset and matching colors if no
-cover arrives. For missing or unreadable artwork, the player retries after one
-second and doubles the interval up to one minute. Switching tracks cancels
-the old request and starts a fresh lookup.
+When the song changes, the player keeps the previous cover for up to four
+seconds while checking for a new one. If no cover arrives, JavaScript draws
+one locally, randomly pairing a scene (mountains, a sailboat, a ringed planet,
+moonlit dunes, or waves) with one of six color palettes. The illustration
+stays the same across consecutive tracks with the same artist and album.
+
+For missing or unreadable artwork, the player retries after one second and
+doubles the interval up to one minute. Switching tracks cancels the old
+request and starts a fresh lookup.
 
 For Apple Music streams, the server waits for macOS Now Playing to match
 the song title and artist. If Now Playing supplies an Apple image URL, the

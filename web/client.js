@@ -88,7 +88,7 @@ function openField(cover) {
     for (const [name, c] of Object.entries({field, type, head}))
         document.body.style.setProperty('--' + name, 'rgb(' + c.join() + ')');
 }
-openField($('fallback'));
+theme(sleeve);
 
 // Fit the title on at most two lines: the largest size that fits, else crop.
 (() => {

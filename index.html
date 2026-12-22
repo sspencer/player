@@ -1240,78 +1240,175 @@ async function loadTracks() {
   }
 }
 
-// A small, locally drawn sleeve for radio, missing artwork, or an idle player.
-function landscape(canvas) {
-  const c = canvas.getContext('2d');
-  let seed = 70;
-  function random() { seed = seed * 16807 % 2147483647; return seed / 2147483647; }
-  const sky = c.createLinearGradient(0, 0, 0, 720);
-  sky.addColorStop(0, '#9c465c');
-  sky.addColorStop(.42, '#f68461');
-  sky.addColorStop(.78, '#ffc282');
-  sky.addColorStop(1, '#ffe1a2');
-  c.fillStyle = sky; c.fillRect(0, 0, 1000, 1000);
-  const halo = c.createRadialGradient(605,420,170,605,420,520);
-  halo.addColorStop(0, '#ffbd6090'); halo.addColorStop(1, '#ffd57700');
-  c.fillStyle=halo; c.fillRect(0,0,1000,1000);
-  c.fillStyle='#fff0b7'; c.beginPath(); c.arc(605,420,181,0,Math.PI*2); c.fill();
-  for(let i=0;i<90;i++) {
-    c.fillStyle='rgba(255,192,136,'+random()*.17+')';
-    c.beginPath(); c.ellipse(random()*1000,265+random()*290,16+random()*190,random()*4,0,0,Math.PI*2); c.fill();
+// One palette per sleeve, from the sky and sunlight to the deepest shadows.
+const palettes = [
+  ['#9c465c','#f68461','#ffe1a2','#fff0b7','#f59a65','#e67954','#ba5351','#823d49','#522f45','#342339','#221a30','#151322'],
+  ['#343572','#927bd1','#ffb3b2','#fff0dc','#ee8dba','#c867b1','#9750a1','#663d89','#453170','#292454','#201942','#120e2e'],
+  ['#135675','#42b8b1','#e5efaf','#fffacb','#a6d690','#68b99a','#359599','#23697a','#154862','#112e48','#0e2235','#091528'],
+  ['#234780','#709cd5','#ffc99b','#fff5dd','#f8ab89','#ea8175','#b35970','#79456b','#493c65','#2b325a','#182546','#10172f'],
+  ['#406449','#c9b559','#ffdfa0','#fff7cb','#f4b961','#da883b','#bb5b33','#844134','#513730','#31322a','#1d2823','#101917'],
+  ['#30395c','#798bad','#d1e1ef','#fff9ee','#abc6dc','#82a8cd','#6585af','#4a6088','#35496b','#253450','#1b263f','#0e172a']
+];
+
+function drawSleeve(canvas) {
+  const c=canvas.getContext('2d');
+  const random=Math.random;
+  const pick=items=>items[Math.floor(random()*items.length)];
+  const [sky,haze,horizon,light,...tones]=pick(palettes);
+  const [sand,,rose,plum,shade,deep,ink,night]=tones;
+  function gradient(y,end,...colors) {
+    const g=c.createLinearGradient(0,y,0,end);
+    colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));
+    c.fillStyle=g;
+    c.fillRect(0,y,1000,end-y);
   }
-  function pine(x,y,h) {
-    c.beginPath(); c.moveTo(x,y-h);
-    for (let side of [1,-1]) {
-      c.moveTo(x,y-h);
-      for (let j=1;j<=17;j++) {
-        const w=(j+4)*h*(.004+random()*.004);
-        c.lineTo(x+side*w,y-h+j*h*.065);
-        c.lineTo(x+side*w*.31,y-h+(j-.9)*h*.065);
+  function disc(x,y,r,color) {
+    c.fillStyle=color;
+    c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill();
+  }
+  function stars() {
+    for(let i=0;i<380;i++) disc(random()*1000,random()*1000,.6+random()**5*2.2,light);
+  }
+  function mountains() {
+    gradient(0,720,sky,haze,horizon);
+    const halo=c.createRadialGradient(605,420,170,605,420,520);
+    halo.addColorStop(0,horizon+'90'); halo.addColorStop(1,horizon+'00');
+    c.fillStyle=halo; c.fillRect(0,0,1000,1000);
+    disc(605,420,181,light);
+    c.fillStyle=horizon+'20';
+    for(let i=0;i<90;i++) {
+      c.beginPath(); c.ellipse(random()*1000,265+random()*290,16+random()*190,random()*4,0,0,Math.PI*2); c.fill();
+    }
+    function pine(x,y,h) {
+      c.beginPath(); c.moveTo(x,y-h);
+      for (let side of [1,-1]) {
+        c.moveTo(x,y-h);
+        for (let j=1;j<=17;j++) {
+          const w=(j+4)*h*(.004+random()*.004);
+          c.lineTo(x+side*w,y-h+j*h*.065);
+          c.lineTo(x+side*w*.31,y-h+(j-.9)*h*.065);
+        }
+        c.lineTo(x,y+5); c.closePath();
       }
-      c.lineTo(x,y+5); c.closePath();
+      c.fill();
     }
-    c.fill();
-  }
-  function ridge(color, points, roughness, trees=0) {
-    const heights=[];
-    function segment(x,a,b,width,noise) {
-      if(width===1) { heights[x]=a; return; }
-      const mid=(a+b)/2+(random()-.5)*noise;
-      segment(x,a,mid,width/2,noise*.61);segment(x+width/2,mid,b,width/2,noise*.61);
+    function ridge(color, points, roughness, trees=0) {
+      const heights=[];
+      function segment(x,a,b,width,noise) {
+        if(width===1) { heights[x]=a; return; }
+        const mid=(a+b)/2+(random()-.5)*noise;
+        segment(x,a,mid,width/2,noise*.61);segment(x+width/2,mid,b,width/2,noise*.61);
+      }
+      for(let i=1;i<points.length;i++) segment((i-1)*128,points[i-1],points[i],128,roughness);
+      c.fillStyle=color;c.beginPath();c.moveTo(0,1000);
+      heights.forEach((y,x)=>c.lineTo(x,y));c.lineTo(1024,1000);c.fill();
+      if(trees) for(let x=0;x<1000;x+=2)pine(x,heights[x]+4,trees*(.12+random()**3));
     }
-    for(let i=1;i<points.length;i++) segment((i-1)*128,points[i-1],points[i],128,roughness);
-    c.fillStyle=color;c.beginPath();c.moveTo(0,1000);
-    heights.forEach((y,x)=>c.lineTo(x,y));c.lineTo(1024,1000);c.fill();
-    if(trees) for(let x=0;x<1000;x+=2)pine(x,heights[x]+4,trees*(.12+random()**3));
+    ridge(tones[0],[420,477,430,501,478,531,470,462,440],57);
+    ridge(tones[1],[393,432,504,525,548,566,516,455,421],67);
+    ridge(tones[2],[360,460,523,560,612,637,568,520,500],62);
+    ridge(tones[3],[470,515,570,614,665,706,640,551,471],51,9);
+    ridge(tones[4],[516,600,675,725,750,697,627,593,545],44,23);
+    ridge(tones[5],[598,654,741,795,840,787,728,675,628],38,43);
+    ridge(tones[6],[656,746,813,882,928,870,804,751,696],30,88);
+    ridge(tones[7],[760,823,894,964,1024,1009,940,854,796],21,145);
+    for (const [x,y,w] of [[186,246,22],[249,225,16],[295,279,13],[224,309,9],[326,246,10]]) {
+      c.fillStyle=shade; c.beginPath();c.moveTo(x-w,y-w*.32);
+      c.quadraticCurveTo(x-w*.38,y-w*.3,x,y);c.quadraticCurveTo(x+w*.3,y-w*.48,x+w,y-w*.46);
+      c.quadraticCurveTo(x+w*.42,y-w*.28,x,y+w*.24);c.fill();
+    }
   }
-  ridge('#f59a65',[420,477,430,501,478,531,470,462,440],57);
-  ridge('#e67954',[393,432,504,525,548,566,516,455,421],67);
-  ridge('#ba5351',[360,460,523,560,612,637,568,520,500],62);
-  ridge('#823d49',[470,515,570,614,665,706,640,551,471],51,9);
-  ridge('#522f45',[516,600,675,725,750,697,627,593,545],44,23);
-  ridge('#342339',[598,654,741,795,840,787,728,675,628],38,43);
-  ridge('#221a30',[656,746,813,882,928,870,804,751,696],30,88);
-  ridge('#151322',[760,823,894,964,1024,1009,940,854,796],21,145);
-  for (const [x,y,w] of [[186,246,22],[249,225,16],[295,279,13],[224,309,9],[326,246,10]]) {
-    c.fillStyle='#472032'; c.beginPath();c.moveTo(x-w,y-w*.32);
-    c.quadraticCurveTo(x-w*.38,y-w*.3,x,y);c.quadraticCurveTo(x+w*.3,y-w*.48,x+w,y-w*.46);
-    c.quadraticCurveTo(x+w*.42,y-w*.28,x,y+w*.24);c.fill();
+  function sea() {
+    const x=300+random()*130;
+    gradient(0,510,sky,haze,horizon);
+    disc(x,382,185,light);
+    gradient(510,1000,rose,shade,night);
+    // Broken reflections broaden toward the viewer.
+    const glints=[light,horizon,sand], ripples=tones.map(color=>color+'80');
+    for(let i=0;i<2600;i++) {
+      const t=random(), u=random()*1000;
+      const sun=Math.abs(u-x)<(65+155*t)*random()+50;
+      c.fillStyle=pick(sun?glints:ripples);
+      c.fillRect(u,510+t*490,4+random()*(18+90*t),1+t*5);
+    }
+    c.fillStyle=ink;
+    c.fill(new Path2D('M625 642h164l-31 20h-111z M717 627V421Q690 559 636 627z M725 627V480L781 627z'));
+    for(let i=0;i<28;i++)
+      c.fillRect(647+random()*70,665+random()*82,random()*48,2);
   }
+  function orbit() {
+    gradient(0,1000,night,deep,plum);
+    stars();
+    disc(812,148,49,horizon);
+    disc(162,817,24,sand);
+    c.translate(500,490);
+    c.rotate(-.28-random()*.25);
+    function rings(start) {
+      for(const [radius,width,color] of [[390,5,sand],[408,9,rose],[430,19,light],[465,4,haze],[493,8,horizon]]) {
+        c.strokeStyle=color;
+        c.lineWidth=width;
+        c.beginPath(); c.ellipse(0,0,radius,radius*.23,0,start,start+Math.PI); c.stroke();
+      }
+    }
+    rings(Math.PI);
+    const globe=c.createRadialGradient(-133,-165,0,-110,-155,430);
+    [light,horizon,haze,plum,night].forEach((color,i)=>globe.addColorStop(i/4,color));
+    disc(0,0,258,globe);
+    rings(0);
+  }
+  function dunes() {
+    gradient(0,1000,night,sky,haze,horizon);
+    stars();
+    // Cut the crescent out of two intersecting arcs.
+    const x=240+random()*440;
+    c.fillStyle=light;
+    c.beginPath(); c.arc(x,260,112,-Math.PI/2,0,true);
+    c.arc(x+42,218,Math.hypot(42,70),Math.atan2(42,70),Math.PI+Math.atan2(70,42)); c.fill();
+    for(let i=0;i<7;i++) {
+      const y=480+i*90, peak=180+random()*640;
+      c.fillStyle=tones[i+1];
+      c.beginPath(); c.moveTo(0,y+115);
+      c.bezierCurveTo(peak*.5,y+120,peak*.7,y,peak,y);
+      c.bezierCurveTo(peak+90,y,peak+160,y+90,1000,y+40);
+      c.lineTo(1000,1000); c.lineTo(0,1000); c.fill();
+      c.fillStyle=tones[i];
+      c.beginPath(); c.moveTo(peak,y);
+      c.bezierCurveTo(peak*.7,y,peak*.5,y+120,0,y+115);
+      c.lineTo(0,y+190); c.bezierCurveTo(peak*.9,y+130,peak*.6,y+55,peak,y); c.fill();
+    }
+  }
+  function waves() {
+    gradient(0,1000,horizon,light);
+    disc(500,445,318,haze);
+    const phase=random()*Math.PI*2;
+    for(let i=0;i<36;i++) {
+      const y=355+i*23;
+      c.fillStyle=tones[Math.floor(i/5)];
+      c.beginPath();
+      for(let x=0;x<=1000;x+=4)
+        c.lineTo(x,y+81*Math.sin(x/180+phase+i*.12)+34*Math.cos(x/96-i*.08));
+      c.lineTo(1000,1100); c.lineTo(0,1100); c.fill();
+      c.strokeStyle=light; c.lineWidth=3; c.stroke();
+    }
+  }
+  c.save();
+  pick([mountains,sea,orbit,dunes,waves])();
+  c.restore();
   const pixels=c.getImageData(0,0,1000,1000);
   for(let i=0;i<pixels.data.length;i+=4){
     const n=(random()-.5)*28;
     for(let k=0;k<3;k++) pixels.data[i+k]+=n;
   }
   c.putImageData(pixels,0,0);
+  return canvas.toDataURL('image/jpeg',.6);
 }
-landscape($('fallback'));
-const defaultBackground = $('fallback').toDataURL('image/jpeg',.6);
-$('miniCover').src=$('blur').src=defaultBackground;
 
-function resetTheme() {
-  if(desktop) openField($('fallback'));
-  for (const prop of ['--accent','--wash','--ink','--glow','--second','--text','--stripe','--stripe2','--stripe3']) document.body.style.removeProperty(prop);
-}
+const sleeve=$('fallback');
+let defaultBackground=drawSleeve(sleeve), sleeveKey;
+$('miniCover').src=$('blur').src=defaultBackground;
+// The desktop page initializes its colors after loading openField().
+if(!desktop) theme(sleeve);
+
 function theme(image) {
   if(desktop) openField(image);
   const swatch=document.createElement('canvas');
@@ -1331,7 +1428,10 @@ function theme(image) {
   }
   const ranked=[...buckets.values()].sort((a,b)=>b.score-a.score);
   const dominant=ranked[0];
-  if(!dominant) return resetTheme();
+  if(!dominant) {
+    if(image!==sleeve) theme(sleeve);
+    return;
+  }
   const rgb=['r','g','b'].map(k=>dominant[k]/dominant.n);
   const style=document.body.style;
   style.setProperty('--wash','rgb('+rgb.map(v=>Math.round(v*.84+14)).join(',')+')');
@@ -1400,7 +1500,13 @@ function displayCover() {
   $('miniCover').src=$('art').src=$('blur').src=src;
   $('art').hidden=false;
 }
-function clearCover() {
+function clearCover(track=current.track) {
+  // Keep the same drawing through retries, reconnects and tracks on one album.
+  const key=track && JSON.stringify([track.artist,track.album,track.album ? null : track.name]);
+  if(key && key!==sleeveKey) {
+    if(sleeveKey) defaultBackground=drawSleeve(sleeve);
+    sleeveKey=key;
+  } else if(!coverUrl) return;
   coverImage=stillUrl=null;
   clearTimeout(fallbackArt);
   fallbackArt=null;
@@ -1409,7 +1515,7 @@ function clearCover() {
   art.removeAttribute('src');
   $('blur').removeAttribute('src');
   $('miniCover').src=$('blur').src=defaultBackground;
-  resetTheme();
+  theme(sleeve);
   if(coverUrl) URL.revokeObjectURL(coverUrl);
   coverUrl='';
   syncMedia();
@@ -1445,15 +1551,16 @@ async function loadCover(id,signal,attempt=0) {
   } catch {
     // Stay on the current or illustrated sleeve while Music catches up with the song.
     // A stream's artwork can arrive much later than its metadata.
-    if(!signal.aborted)
-      retryArt=setTimeout(()=>loadCover(id,signal,attempt+1),Math.min(60000,1000*2**attempt));
+    if(signal.aborted) return;
+    if(!coverUrl) clearCover();
+    retryArt=setTimeout(()=>loadCover(id,signal,attempt+1),Math.min(60000,1000*2**attempt));
   }
   finally { if(url && url!==coverUrl) URL.revokeObjectURL(url); }
 }
 const metadata=t=>t&&JSON.stringify([t.name,t.album,t.artist,t.duration]);
 function updateCover(data) {
   const key=metadata(data.track);
-  if(!key) { stopCover(); clearCover(); return; }
+  if(!key) { stopCover(); clearCover(null); return; }
   // Skip responses can arrive before the event with the track's identifier.
   if(coverKey && key!==metadata(current.track)) {
     stopCover();
