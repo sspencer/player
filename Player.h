@@ -23,6 +23,15 @@
 - (NSData *)call:(NSString *)handler action:(NSString *)action value:(NSInteger)value limit:(NSUInteger)limit;
 @end
 
+// Find a larger copy of a cover in Apple's catalog, by name and by any catalog
+// IDs, separated by commas. Calls must not overlap.
+@interface CoverFinder : NSObject
+// Return each reply's data, or NSNull if it failed or missed the deadline.
+- (NSArray *)download:(NSArray<NSURL *> *)urls until:(NSTimeInterval)deadline;
+- (NSData *)larger:(NSData *)image key:(uint64_t)key artist:(NSString *)artist album:(NSString *)album
+              ids:(NSString *)ids;
+@end
+
 @interface Music : NSObject
 - (NSData *)run:(NSString *)action value:(NSInteger)value;
 - (NSDictionary *)query:(NSString *)action value:(NSInteger)value;

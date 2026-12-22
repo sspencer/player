@@ -7,7 +7,8 @@ function run() {
   var p = m.currentTrack.properties();
   var data = null,
     trusted = false,
-    matchedLocalArt = false;
+    matchedLocalArt = false,
+    ids = [];
   try {
     $.NSBundle.bundleWithPath(
       "/System/Library/PrivateFrameworks/MediaRemote.framework",
@@ -18,6 +19,10 @@ function run() {
       return ObjC.unwrap(info.objectForKey("kMRMediaRemoteNowPlayingInfo" + k));
     }
     var identifier = get("ArtworkIdentifier");
+    // Any of these can be missing from Apple's catalog, so offer all of them.
+    if (get("Title") === p.name && get("Artist") === p.artist)
+      ids = ["iTunesStoreIdentifier", "iTunesStoreSubscriptionAdamIdentifier", "AlbumiTunesStoreAdamIdentifier"]
+        .map(get).filter(function (id) { return /^[1-9][0-9]*$/.test(String(id)); });
     if (get("Title") === p.name && get("Artist") === p.artist && identifier) {
       var url = $.NSURL.URLWithString(identifier);
       if (url.scheme.js === "https" && url.host.js.endsWith(".mzstatic.com")) {
@@ -52,7 +57,8 @@ function run() {
   var id = p.persistentID || p.id || "";
   // An empty album tells the server this image already matched the song.
   var album = trusted ? "" : JSON.stringify([p.album || p.name]);
-  var header = id + "\n" + album + "\n";
+  var search = JSON.stringify([p.albumArtist || p.artist || "", p.album || p.name, ids.join()]);
+  var header = id + "\n" + album + "\n" + search + "\n";
   var reply = $.NSMutableData.dataWithData($(header).dataUsingEncoding($.NSUTF8StringEncoding));
   reply.appendData(data);
   return reply;

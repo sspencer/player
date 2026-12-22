@@ -317,6 +317,13 @@ server downloads the cover from Apple. If it supplies a local artwork ID
 instead, the album must also match before the server asks Music for the
 image. No third-party artwork service is involved.
 
+Music often keeps small covers for imported songs. When a cover is under 1000
+pixels wide, the server sends the artist, album, and any catalog IDs from Now
+Playing to Apple's iTunes search and lookup services, and uses a copy of up to
+1200 pixels only if it shows the same picture. Otherwise it keeps the cover from
+Music. It remembers the result while it runs, and after a failed connection it
+waits a minute before searching again.
+
 Music sometimes returns the previous album's image for a new song. For
 images read directly from Music, the server compares image fingerprints
 and rejects an unchanged cover when the album changes.
@@ -685,7 +692,7 @@ retire once they have been idle for a minute, and a temporary worker handles
 a request when all four are busy, so a slow album lookup never holds up a
 skip. Because Apple Events still come from `osascript`, rebuilding never
 asks again for permission to control Music. `Music.m` also checks artwork
-against the requested track. Playback changes and volume changes each run in
+against the requested track, and `Artwork.m` finds larger covers. Playback changes and volume changes each run in
 order, separately from each other and from artwork downloads.
 
 The server handles 32 requests at a time. At most 24 of them can wait for

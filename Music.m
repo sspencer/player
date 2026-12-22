@@ -228,6 +228,7 @@ static uint64_t fingerprint(NSData *data) {
     NSTimeInterval _expires;
     NSCache *_thumbnails;
     ScriptPool *_scripts;
+    CoverFinder *_covers;
 }
 
 - (instancetype)init {
@@ -235,6 +236,7 @@ static uint64_t fingerprint(NSData *data) {
         _controls = [NSObject new];
         _volumeControls = [NSObject new];
         _libraryLock = [NSObject new];
+        _covers = [CoverFinder new];
         _thumbnails = [NSCache new];
         _thumbnails.totalCostLimit = 8 * 1024 * 1024;
         NSMutableDictionary *env = NSProcessInfo.processInfo.environment.mutableCopy;
@@ -339,30 +341,41 @@ static uint64_t fingerprint(NSData *data) {
     @synchronized (self) {
         NSData *raw = [self run:@"artwork" value:0];
         if (!raw.length) return nil;
-        // Two metadata lines followed by the original binary image.
+        // Three metadata lines followed by the original binary image.
         NSData *newline = [@"\n" dataUsingEncoding:NSUTF8StringEncoding];
         NSRange first = [raw rangeOfData:newline options:0 range:NSMakeRange(0, raw.length)];
         if (first.location == NSNotFound) return nil;
         NSUInteger start = NSMaxRange(first);
         NSRange second = [raw rangeOfData:newline options:0 range:NSMakeRange(start, raw.length-start)];
         if (second.location == NSNotFound) return nil;
+        NSUInteger next = NSMaxRange(second);
+        NSRange third = [raw rangeOfData:newline options:0 range:NSMakeRange(next, raw.length-next)];
+        if (third.location == NSNotFound) return nil;
         if (query) {
             NSString *track = [[NSString alloc] initWithBytes:raw.bytes length:first.location
                                                     encoding:NSUTF8StringEncoding];
             if (!track || ![query isEqual:[@"id=" stringByAppendingString:track]]) return nil;
         }
-        NSUInteger offset = NSMaxRange(second);
+        NSUInteger offset = NSMaxRange(third);
         NSData *image = [raw subdataWithRange:NSMakeRange(offset, raw.length-offset)];
         *mime = imageType(image);
         if (!*mime) return nil;
+        uint64_t hash = fingerprint(image);
         // Apple image URLs matched by Now Playing have an empty album line.
         // Check all artwork read directly from Music for stale images.
         if (second.location > start) {
             NSData *album = [raw subdataWithRange:NSMakeRange(start, second.location-start)];
-            uint64_t hash = fingerprint(image);
             if (_lastAlbum && hash == _lastImage && ![_lastAlbum isEqual:album]) return nil;
             _lastImage = hash;
             _lastAlbum = album;
+        }
+        NSArray *names = [NSJSONSerialization JSONObjectWithData:
+            [raw subdataWithRange:NSMakeRange(next, third.location-next)] options:0 error:nil];
+        NSData *large = names.count != 3 ? nil :
+            [_covers larger:image key:hash artist:names[0] album:names[1] ids:names[2]];
+        if (imageType(large)) {
+            *mime = imageType(large);
+            return large;
         }
         return image;
     }

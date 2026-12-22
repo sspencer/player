@@ -1,4 +1,5 @@
 #import "Player.h"
+#import <ImageIO/ImageIO.h>
 #import <assert.h>
 #import <signal.h>
 #import <sys/socket.h>
@@ -265,17 +266,17 @@ static void testCommands(void) {
 static void testCovers(void) {
     FakeMusic *music = [FakeMusic new];
     Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
-    music.cover = @"1\na\nGIF89a123456";
+    music.cover = @"1\na\n[]\nGIF89a123456";
     assert([get(s, @"/artwork?id=2") containsString:@"404 Not Found"]);
     assert([get(s, @"/artwork?id=1") hasSuffix:@"GIF89a123456"]);
     assert([get(s, @"/artwork") containsString:@"image/gif"]);
-    music.cover = @"2\nb\nGIF89a123456";
+    music.cover = @"2\nb\n[]\nGIF89a123456";
     for (int i=0; i<2; i++) assert([get(s, @"/artwork") containsString:@"404 Not Found"]);
-    music.cover = @"2\n\nGIF89a123456";
+    music.cover = @"2\n\n[]\nGIF89a123456";
     assert([get(s, @"/artwork") containsString:@"image/gif"]);
-    music.cover = @"2\nb\nRIFF0000WEBP";
+    music.cover = @"2\nb\n[]\nRIFF0000WEBP";
     assert([get(s, @"/artwork") containsString:@"image/webp"]);
-    music.cover = @"2\nb\n<html></html>";
+    music.cover = @"2\nb\n[]\n<html></html>";
     assert([get(s, @"/artwork") containsString:@"404 Not Found"]);
     // Requests for the same thumbnail at once share one load.
     unsigned char jpeg[16] = {0xff, 0xd8, 0xff};
@@ -286,6 +287,88 @@ static void testCovers(void) {
         assert([[music thumbnail:7] isEqual:music.thumb]);
     });
     assert(music.calls == calls+1);
+}
+
+// Stand in for Apple: one search result whose picture and title the test sets.
+@interface FakeFinder : CoverFinder
+@property(nonatomic) NSUInteger calls;
+@property(nonatomic, copy) NSString *title;
+@property(nonatomic, copy) NSData *small, *large;
+@end
+
+@implementation FakeFinder
+- (NSArray *)download:(NSArray<NSURL *> *)urls until:(NSTimeInterval)deadline {
+    (void)deadline;
+    _calls++;
+    NSString *url = urls[0].absoluteString;
+    if ([url hasPrefix:@"https://itunes.apple.com/search?"]) {
+        if (!_title) return @[NSNull.null];
+        assert([url containsString:@"term=Band%20Caf%C3%A9%20Tea%20"]);
+        NSArray *results = @[@{@"collectionName":_title, @"artworkUrl100":@"https://is1.mzstatic.com/a.jpg/100x100bb.jpg"},
+            @{@"collectionName":_title, @"artworkUrl100":@"https://example.com/100x100bb.jpg"}, @"unexpected"];
+        NSData *found = [NSJSONSerialization dataWithJSONObject:@{@"results":results} options:0 error:nil];
+        if (urls.count == 1) return @[found];
+        // Only the lookup by ID finds this album.
+        assert([urls[1].absoluteString isEqual:@"https://itunes.apple.com/lookup?id=7,8"]);
+        return @[bytes(@"{\"results\":[]}"), found];
+    }
+    assert(urls.count == 1 && [url hasPrefix:@"https://is1.mzstatic.com/a.jpg/"]);
+    return @[[url hasSuffix:@"/1200x1200bb.jpg"] ? _large : _small];
+}
+@end
+
+// Draw a square on a background, both in shades of gray.
+static NSData *picture(size_t size, double back, double front, CGRect square) {
+    CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
+    CGContextRef context = CGBitmapContextCreate(NULL, size, size, 8, 0, gray, (CGBitmapInfo)kCGImageAlphaNone);
+    CGColorSpaceRelease(gray);
+    CGContextScaleCTM(context, size, size);
+    CGContextSetGrayFillColor(context, back, 1);
+    CGContextFillRect(context, CGRectMake(0, 0, 1, 1));
+    CGContextSetGrayFillColor(context, front, 1);
+    CGContextFillRect(context, square);
+    CGImageRef image = CGBitmapContextCreateImage(context);
+    CGContextRelease(context);
+    NSMutableData *data = [NSMutableData data];
+    CGImageDestinationRef out = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, CFSTR("public.png"), 1, NULL);
+    CGImageDestinationAddImage(out, image, NULL);
+    assert(CGImageDestinationFinalize(out));
+    CFRelease(out);
+    CGImageRelease(image);
+    return data;
+}
+
+static void testLargerCovers(void) {
+    CGRect here = CGRectMake(0, 0, .5, .5), nearby = CGRectMake(.0625, 0, .5, .5), away = CGRectMake(.5, .5, .5, .5);
+    NSData *cover = picture(300, 0, 1, here);
+    NSData *(^find)(FakeFinder *, NSData *, uint64_t) = ^(FakeFinder *f, NSData *image, uint64_t key) {
+        return [f larger:image key:key artist:@"Band feat. Guest" album:@"Café & Tea (Live)" ids:key == 10 ? @"7,8" : @""];
+    };
+    // The same picture in other shades is a match. A repeat uses the saved copy.
+    FakeFinder *f = [FakeFinder new];
+    f.title = @"Other";
+    f.small = picture(100, .2, .7, here);
+    f.large = picture(1200, .2, .7, here);
+    assert(find(f, cover, 1) == f.large && find(f, cover, 1) == f.large && f.calls == 3);
+    // Covers that are already large, or can't be read, need no search.
+    assert(!find(f, picture(1000, 0, 1, here), 2) && !find(f, bytes(@"GIF89a123456"), 3) && f.calls == 3);
+    // Apple's copy must be larger than the one in Music.
+    f.large = cover;
+    assert(!find(f, cover, 4));
+    // Another picture never matches, and a near match needs the same title.
+    f.large = picture(1200, 0, 1, here);
+    f.small = picture(100, 0, 1, nearby);
+    assert(!find(f, cover, 5));
+    f.title = @"CAFE & TEA [Remastered]";
+    assert(find(f, cover, 6) == f.large);
+    f.small = picture(100, 0, 1, away);
+    assert(!find(f, cover, 7));
+    f.small = cover;
+    assert(find(f, cover, 10) == f.large);
+    // After a failed connection, songs go without a search for a while.
+    f.title = nil;
+    NSUInteger calls = f.calls;
+    assert(!find(f, cover, 8) && !find(f, cover, 9) && f.calls == calls+1);
 }
 
 // When Music stops answering, the page and health checks must still respond.
@@ -487,6 +570,7 @@ int main(void) {
         testAuth();
         testCommands();
         testCovers();
+        testLargerCovers();
         testEvents();
         // These mostly wait, so run them side by side.
         dispatch_apply(3, DISPATCH_APPLY_AUTO, ^(size_t i) {
