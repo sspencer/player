@@ -237,21 +237,18 @@ function run(argv) {
     listing.tracks.sort(function(a,b) { return a.disc-b.disc || a.number-b.number; });
     return JSON.stringify(listing);
   }
-  function snapshot(state, position, track, song) {
-    var data = { state: state, position: position, track: track };
+  // Every property read on its own costs an Apple Event, about 17 ms each.
+  // `player` holds all of Music's application properties from one event.
+  function snapshot(player, track, song) {
+    var data = { state: player.playerState,
+      position: track ? clean(player.playerPosition, 0) : null, track: track };
     if (action === "events") {
       data.id = (song && (song.persistentID || song.id)) || null;
-      try {
-        data.shuffle = running && m.shuffleEnabled();
-        data.repeat = running ? m.songRepeat() : "off";
-      } catch (e) {}
+      data.shuffle = player.shuffleEnabled;
+      data.repeat = player.songRepeat;
       // Music has its own gain and mute, independent of the Mac output.
-      if (running) {
-        try {
-          data.musicVolume = m.soundVolume();
-          data.musicMuted = m.mute();
-        } catch (e) {}
-      }
+      data.musicVolume = player.soundVolume;
+      data.musicMuted = player.mute;
       data.nextUp = nextUp(m, song, data);
       try {
         var app = Application.currentApplication();
@@ -305,7 +302,7 @@ function run(argv) {
   if (!running)
     return action === "info"
       ? JSON.stringify({ music: { running: false }, track: null })
-      : snapshot("stopped", null, null, null);
+      : snapshot({ playerState: "stopped", shuffleEnabled: false, songRepeat: "off" }, null, null);
   var track = null;
   try {
     var tp = m.currentTrack.properties();
@@ -323,15 +320,7 @@ function run(argv) {
       }
     }
   } catch (e) {}
-  if (action !== "info") {
-    var state = m.playerState(),
-      position = null;
-    if (track)
-      try {
-        position = clean(m.playerPosition(), 0);
-      } catch (e) {}
-    return snapshot(state, position, track, tp);
-  }
+  if (action !== "info") return snapshot(m.properties(), track, tp);
   var music = { running: true };
   try {
     var ap = clean(m.properties(), 0);

@@ -168,7 +168,11 @@ static BOOL remotePeer(NSString *peer) {
     char buf[8192];
     size_t start = 0, used = 0;
     BOOL authorized = NO, forbidden = NO, publicPage = NO;
+    // Each read has its own timeout. Bound the whole request too, so a client
+    // sending a byte at a time cannot hold a slot.
+    NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 5;
     while (used < sizeof buf) {
+        if (NSProcessInfo.processInfo.systemUptime >= deadline) return 400;
         ssize_t n = [client read:buf+used length:sizeof buf-used];
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) return used ? 400 : 0;
@@ -228,6 +232,7 @@ static BOOL remotePeer(NSString *peer) {
     NSMutableArray<Connection *> *_streams;
     AudioOutput *_output;
     dispatch_source_t _timer, _heartbeat;
+    dispatch_semaphore_t _musicSlots;
     BOOL _refreshPending;
 }
 
@@ -236,6 +241,7 @@ static BOOL remotePeer(NSString *peer) {
         _settings = settings;
         _music = music;
         _streams = [NSMutableArray array];
+        _musicSlots = dispatch_semaphore_create(24);
         _started = NSProcessInfo.processInfo.systemUptime;
         _info = @{@"version":PLAYER_VERSION, @"bind":settings.bind, @"port":@(settings.port),
                   @"pid":@(getpid()), @"hostname":NSProcessInfo.processInfo.hostName,
@@ -350,12 +356,21 @@ static BOOL remotePeer(NSString *peer) {
             @"version":PLAYER_VERSION, @"build":uiVersion, @"started_at":_info[@"started_at"],
             @"uptime_seconds":@((NSInteger)(NSProcessInfo.processInfo.systemUptime-_started))}));
     }
-    if ([path isEqual:@"/events"]) {
-        // A bounded response for clients whose network buffers the stream.
-        if ([request.query isEqual:@"once=1"])
-            return respond(client, 200, @"application/json", json([self snapshot]));
-        return [self subscribe:client peer:peer];
-    }
+    BOOL once = [request.query isEqual:@"once=1"];
+    if ([path isEqual:@"/events"] && !once) return [self subscribe:client peer:peer];
+    // A hung Music holds each request for minutes. Leave slots for the page,
+    // health checks, and streams.
+    if (dispatch_semaphore_wait(_musicSlots, DISPATCH_TIME_NOW))
+        return fail(client, 503, @"busy", @"Music is not responding");
+    int status = [self queryMusic:request client:client];
+    dispatch_semaphore_signal(_musicSlots);
+    return status;
+}
+
+- (int)queryMusic:(Request *)request client:(Connection *)client {
+    NSString *path = request.path;
+    // A bounded response for clients whose network buffers the stream.
+    if ([path isEqual:@"/events"]) return respond(client, 200, @"application/json", json([self snapshot]));
     if ([path isEqual:@"/artwork"]) {
         NSString *type = nil;
         NSData *image = [_music artwork:request.query contentType:&type];
@@ -446,7 +461,7 @@ static BOOL remotePeer(NSString *peer) {
 
 - (int)serve {
     dispatch_queue_t workers = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
-    dispatch_semaphore_t slots = dispatch_semaphore_create(16);
+    dispatch_semaphore_t slots = dispatch_semaphore_create(requestSlots);
     // Serialize heartbeats with snapshots so a stuck Music query cannot
     // masquerade as a healthy stream.
     dispatch_queue_t events = dispatch_queue_create("player.events", DISPATCH_QUEUE_SERIAL);
@@ -484,8 +499,11 @@ static BOOL remotePeer(NSString *peer) {
         if (fd < 0) {
             int err = errno;
             dispatch_semaphore_signal(slots);
-            if (err == EINTR) continue;
-            perror("accept"); close(listener); return 1;
+            if (err == EINTR || err == ECONNABORTED) continue;
+            perror("accept");
+            // Wait for descriptors or buffers to free up instead of exiting.
+            if (err == EMFILE || err == ENFILE || err == ENOBUFS || err == ENOMEM) { sleep(1); continue; }
+            close(listener); return 1;
         }
         fcntl(fd, F_SETFD, FD_CLOEXEC);
         dispatch_async(workers, ^{

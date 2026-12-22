@@ -13,11 +13,13 @@
 @end
 
 // Long-lived osascript processes. Each handler's source defines run(argv).
-// Workers retire after `uses` requests. Requests beyond `size` concurrent
-// calls get a temporary worker.
+// Workers retire after `uses` requests, or once others have done all the work
+// for `idle` seconds. Requests beyond `size` concurrent calls get a temporary
+// worker.
 @interface ScriptPool : NSObject
 - (instancetype)initWithHandlers:(NSDictionary<NSString *, NSString *> *)handlers
-                     environment:(NSDictionary *)environment size:(NSUInteger)size uses:(NSUInteger)uses;
+                     environment:(NSDictionary *)environment size:(NSUInteger)size uses:(NSUInteger)uses
+                            idle:(NSTimeInterval)idle;
 - (NSData *)call:(NSString *)handler action:(NSString *)action value:(NSInteger)value limit:(NSUInteger)limit;
 @end
 
@@ -45,6 +47,9 @@
 - (void)observeAudioOutput;
 - (void)musicChanged;
 @end
+
+// Requests handled at once. Event streams leave their slot after subscribing.
+static const long requestSlots = 32;
 
 // A socket borrowed for one request or a Network.framework TLS connection.
 @interface Connection : NSObject

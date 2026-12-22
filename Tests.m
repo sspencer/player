@@ -9,16 +9,29 @@ static NSData *bytes(NSString *s) {
 }
 
 @interface FakeMusic : Music
-@property(nonatomic) NSUInteger calls;
+@property(nonatomic, readonly) NSUInteger calls;
 @property(nonatomic, copy) NSDictionary *playback;
 @property(nonatomic, copy) NSString *cover;
+@property(nonatomic, copy) NSData *thumb;
 @property(nonatomic) BOOL fail;
+@property(nonatomic) dispatch_semaphore_t entered, hang;
 @end
 
-@implementation FakeMusic
+@implementation FakeMusic {
+    _Atomic NSUInteger _count;
+}
+
+- (NSUInteger)calls {
+    return _count;
+}
+
 - (NSData *)run:(NSString *)action value:(NSInteger)value {
-    self.calls++;
+    _count++;
     if (_fail) return nil;
+    if (_hang) {
+        dispatch_semaphore_signal(_entered);
+        dispatch_semaphore_wait(_hang, DISPATCH_TIME_FOREVER);
+    }
     if ([action isEqual:@"events"] && _playback)
         return [NSJSONSerialization dataWithJSONObject:_playback options:0 error:nil];
     if ([action isEqual:@"playlist/play"] && value == 99)
@@ -31,7 +44,10 @@ static NSData *bytes(NSString *s) {
         ];
         return [NSJSONSerialization dataWithJSONObject:@{@"tracks":tracks} options:0 error:nil];
     }
-    if ([action isEqual:@"thumbnail"]) return nil;
+    if ([action isEqual:@"thumbnail"]) {
+        if (_thumb) usleep(50000);
+        return _thumb;
+    }
     if ([action isEqual:@"artwork"]) return bytes(_cover);
     return [NSJSONSerialization dataWithJSONObject:@{@"action":action, @"value":@(value)}
                                            options:0 error:nil];
@@ -261,6 +277,63 @@ static void testCovers(void) {
     assert([get(s, @"/artwork") containsString:@"image/webp"]);
     music.cover = @"2\nb\n<html></html>";
     assert([get(s, @"/artwork") containsString:@"404 Not Found"]);
+    // Requests for the same thumbnail at once share one load.
+    unsigned char jpeg[16] = {0xff, 0xd8, 0xff};
+    music.thumb = [NSData dataWithBytes:jpeg length:sizeof jpeg];
+    NSUInteger calls = music.calls;
+    dispatch_apply(6, DISPATCH_APPLY_AUTO, ^(size_t i) {
+        (void)i;
+        assert([[music thumbnail:7] isEqual:music.thumb]);
+    });
+    assert(music.calls == calls+1);
+}
+
+// When Music stops answering, the page and health checks must still respond.
+static void testHungMusic(void) {
+    FakeMusic *music = [FakeMusic new];
+    music.entered = dispatch_semaphore_create(0);
+    music.hang = dispatch_semaphore_create(0);
+    Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:music];
+    dispatch_group_t group = dispatch_group_create();
+    for (int i=0; i<24; i++) {
+        dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            assert([get(s, @"/now") containsString:@"200 OK"]);
+        });
+    }
+    for (int i=0; i<24; i++) dispatch_semaphore_wait(music.entered, DISPATCH_TIME_FOREVER);
+    NSString *busy = get(s, @"/now");
+    assert([busy containsString:@"503 Service Unavailable"] && [body(busy)[@"code"] isEqual:@"busy"]);
+    assert([get(s, @"/health") containsString:@"200 OK"] && [get(s, @"/") containsString:@"200 OK"]);
+    for (int i=0; i<24; i++) dispatch_semaphore_signal(music.hang);
+    dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+    music.hang = nil;
+    assert([get(s, @"/now") containsString:@"200 OK"]);
+    // The Mac's volume responds while a slow Music command holds the controls.
+    music.hang = dispatch_semaphore_create(0);
+    dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [music query:@"album/play" value:1];
+    });
+    dispatch_semaphore_wait(music.entered, DISPATCH_TIME_FOREVER);
+    dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [music query:@"volume/up" value:5];
+    });
+    assert(!dispatch_semaphore_wait(music.entered, dispatch_time(DISPATCH_TIME_NOW, 5*NSEC_PER_SEC)));
+    for (int i=0; i<2; i++) dispatch_semaphore_signal(music.hang);
+    dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+}
+
+// A client that sends its request a byte at a time loses its slot.
+static void testSlowRequest(void) {
+    Server *s = [[Server alloc] initWithSettings:parse(@[], @{}) music:[FakeMusic new]];
+    int sockets[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
+    int client = sockets[0], peer = sockets[1];
+    [NSThread detachNewThreadWithBlock:^{ while (write(client, "x", 1) == 1) usleep(100000); }];
+    NSTimeInterval start = NSProcessInfo.processInfo.systemUptime;
+    [s handle:peer peer:nil];
+    assert(NSProcessInfo.processInfo.systemUptime - start < 8);
+    close(peer);
+    assert([receive(client) containsString:@"400 Bad Request"]);
 }
 
 static void testEvents(void) {
@@ -325,10 +398,13 @@ static void testScripts(void) {
         "  if (argv[0] === 'fail') throw Error('fail');\n"
         "  if (argv[0] === 'big') return 'x'.repeat(Number(argv[1]));\n"
         "  if (argv[0] === 'wait') delay(1);\n"
+        "  if (argv[0] === 'pid') return String($.NSProcessInfo.processInfo.processIdentifier);\n"
+        "  if (argv[0] === 'data') return $.NSData.alloc.initWithBase64EncodedStringOptions('/9gKAP8=', 0);\n"
+        "  if (argv[0] === 'empty') return $.NSData.data;\n"
         "  return JSON.stringify({action: argv[0], value: Number(argv[1]), calls: calls, text: '♪'});\n"
         "}";
     ScriptPool *pool = [[ScriptPool alloc] initWithHandlers:@{@"echo":echo}
-        environment:NSProcessInfo.processInfo.environment size:1 uses:4];
+        environment:NSProcessInfo.processInfo.environment size:1 uses:4 idle:60];
     NSDictionary *(^call)(NSString *, NSInteger) = ^NSDictionary *(NSString *action, NSInteger value) {
         NSData *data = [pool call:@"echo" action:action value:value limit:1024];
         return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
@@ -351,6 +427,34 @@ static void testScripts(void) {
     assert([call(@"now", 0)[@"calls"] isEqual:@1]);
     dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
     assert([slow[@"calls"] isEqual:@2]);
+    // Covers arrive as raw bytes, including newlines and zeros.
+    NSData *binary = [pool call:@"echo" action:@"data" value:0 limit:1024];
+    assert([binary isEqual:[NSData dataWithBytes:"\xff\xd8\n\0\xff" length:5]]);
+    assert(![pool call:@"echo" action:@"empty" value:0 limit:1024]);
+    // A worker that dies between requests is replaced without failing the next one.
+    pid_t (^worker)(ScriptPool *) = ^pid_t(ScriptPool *p) {
+        NSData *pid = [p call:@"echo" action:@"pid" value:0 limit:1024];
+        return [[NSString alloc] initWithData:pid encoding:NSUTF8StringEncoding].intValue;
+    };
+    pid_t first_pid = worker(pool);
+    assert(first_pid > 0 && kill(first_pid, SIGKILL) == 0);
+    usleep(300000);
+    pid_t next = worker(pool);
+    assert(next > 0 && next != first_pid);
+    // A burst starts two workers. The one left idle stops when the other is used again.
+    ScriptPool *pair = [[ScriptPool alloc] initWithHandlers:@{@"echo":echo}
+        environment:NSProcessInfo.processInfo.environment size:2 uses:100 idle:0.5];
+    dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [pair call:@"echo" action:@"wait" value:0 limit:1024];
+    });
+    usleep(300000);
+    pid_t extra = worker(pair);
+    dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+    usleep(700000);
+    pid_t kept = worker(pair);
+    assert(extra > 0 && kept != extra);
+    usleep(300000);
+    assert(kill(extra, 0) != 0 && kill(kept, 0) == 0);
 }
 
 @interface WatchedServer : Server
@@ -384,9 +488,12 @@ int main(void) {
         testCommands();
         testCovers();
         testEvents();
-        testScripts();
+        // These mostly wait, so run them side by side.
+        dispatch_apply(3, DISPATCH_APPLY_AUTO, ^(size_t i) {
+            @autoreleasepool { i == 0 ? testScripts() : i == 1 ? testSlowRequest() : testHungMusic(); }
+        });
         testNotifications();
-        puts("All seven test groups passed.");
+        puts("All nine test groups passed.");
     }
     return 0;
 }

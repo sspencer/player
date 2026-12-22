@@ -70,7 +70,11 @@ static dispatch_data_t payload(NSData *data) {
     return dispatch_data_create(data.bytes, data.length, NULL, ^{ (void)data; });
 }
 
+// A large cover can take a slow network many seconds. Bound the whole reply so
+// that a client reading a byte at a time cannot hold a slot. Plain sockets also
+// fail after five seconds without progress.
 - (void)respond:(NSData *)headers body:(NSData *)body {
+    dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, 60*NSEC_PER_SEC);
     if (_tls) {
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
         nw_connection_send(_tls, dispatch_data_create_concat(payload(headers), payload(body)),
@@ -78,14 +82,14 @@ static dispatch_data_t payload(NSData *data) {
                 (void)error;
                 dispatch_semaphore_signal(done);
             });
-        dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5*NSEC_PER_SEC));
+        dispatch_semaphore_wait(done, deadline);
         return;
     }
     for (NSData *data in @[headers, body]) {
         const uint8_t *bytes = data.bytes;
         NSUInteger left = data.length;
-        while (left) {
-            ssize_t n = write(_socket, bytes, left);
+        while (left && dispatch_time(DISPATCH_TIME_NOW, 0) < deadline) {
+            ssize_t n = write(_socket, bytes, MIN(left, 64 * 1024));
             if (n < 0 && errno == EINTR) continue;
             if (n <= 0) return;
             left -= n;
@@ -132,42 +136,49 @@ static dispatch_data_t payload(NSData *data) {
     }, NW_PARAMETERS_DEFAULT_CONFIGURATION);
     nw_endpoint_t local = nw_endpoint_create_host(settings.bind.UTF8String, @(settings.port).stringValue.UTF8String);
     nw_parameters_set_local_endpoint(params, local);
-    nw_listener_t listener = nw_listener_create(params);
-    if (!listener) return 1;
     dispatch_queue_t queue = dispatch_queue_create("player.tls", DISPATCH_QUEUE_SERIAL);
-    dispatch_semaphore_t slots = dispatch_semaphore_create(16);
-    dispatch_semaphore_t stopped = dispatch_semaphore_create(0);
-    nw_listener_set_queue(listener, queue);
-    nw_listener_set_state_changed_handler(listener, ^(nw_listener_state_t state, nw_error_t error) {
-        if (state == nw_listener_state_ready) {
-            printf("Listening on https://%s:%u auth=%s\n", settings.bind.UTF8String, settings.port,
-                   settings.token ? "bearer" : "off");
-            fflush(stdout);
-        } else if (state == nw_listener_state_failed || state == nw_listener_state_waiting) {
-            fprintf(stderr, "TLS listener stopped (error %d)\n", error ? nw_error_get_error_code(error) : 0);
-            dispatch_semaphore_signal(stopped);
-        }
-    });
-    nw_listener_set_new_connection_handler(listener, ^(nw_connection_t connection) {
-        if (dispatch_semaphore_wait(slots, DISPATCH_TIME_NOW)) {
-            nw_connection_cancel(connection);
-            return;
-        }
-        nw_connection_set_queue(connection, queue);
-        nw_connection_start(connection);
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            @autoreleasepool {
-                Connection *client = [Connection new];
-                client->_tls = connection;
-                nw_endpoint_t endpoint = nw_connection_copy_endpoint(connection);
-                handler(client, @(nw_endpoint_get_hostname(endpoint) ?: "-"));
+    dispatch_semaphore_t slots = dispatch_semaphore_create(requestSlots);
+    __block BOOL ready = NO;
+    // Fail at startup if the address is unavailable. Once it has worked, a
+    // listener that stops is replaced so a network change cannot end the server.
+    do {
+        nw_listener_t listener = nw_listener_create(params);
+        if (!listener) return 1;
+        dispatch_semaphore_t stopped = dispatch_semaphore_create(0);
+        nw_listener_set_queue(listener, queue);
+        nw_listener_set_state_changed_handler(listener, ^(nw_listener_state_t state, nw_error_t error) {
+            if (state == nw_listener_state_ready) {
+                ready = YES;
+                printf("Listening on https://%s:%u auth=%s\n", settings.bind.UTF8String, settings.port,
+                       settings.token ? "bearer" : "off");
+                fflush(stdout);
+            } else if (state == nw_listener_state_failed || state == nw_listener_state_waiting) {
+                fprintf(stderr, "TLS listener stopped (error %d)\n", error ? nw_error_get_error_code(error) : 0);
+                dispatch_semaphore_signal(stopped);
             }
-            dispatch_semaphore_signal(slots);
         });
-    });
-    nw_listener_start(listener);
-    dispatch_semaphore_wait(stopped, DISPATCH_TIME_FOREVER);
-    nw_listener_cancel(listener);
+        nw_listener_set_new_connection_handler(listener, ^(nw_connection_t connection) {
+            if (dispatch_semaphore_wait(slots, DISPATCH_TIME_NOW)) {
+                nw_connection_cancel(connection);
+                return;
+            }
+            nw_connection_set_queue(connection, queue);
+            nw_connection_start(connection);
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                @autoreleasepool {
+                    Connection *client = [Connection new];
+                    client->_tls = connection;
+                    nw_endpoint_t endpoint = nw_connection_copy_endpoint(connection);
+                    handler(client, @(nw_endpoint_get_hostname(endpoint) ?: "-"));
+                }
+                dispatch_semaphore_signal(slots);
+            });
+        });
+        nw_listener_start(listener);
+        dispatch_semaphore_wait(stopped, DISPATCH_TIME_FOREVER);
+        nw_listener_cancel(listener);
+        if (ready) sleep(1);
+    } while (ready);
     return 1;
 }
 @end

@@ -527,7 +527,7 @@ Every error response is JSON with a readable `error` message and a stable
 | 404 | `not_found`, `no_artwork` |
 | 405 | `method_not_allowed` |
 | 500 | `music_failed`, `volume_failed`, `library_unavailable` |
-| 503 | `stream_unavailable` |
+| 503 | `stream_unavailable`, `busy` |
 
 ### Health check
 
@@ -678,18 +678,22 @@ Music's change notifications and serves requests on another thread.
 
 `Music.m` keeps up to four `osascript` processes running
 [`scripts/worker.js`](scripts/worker.js), which answers requests from
-`music.js` and `volume.js` over pipes. Reusing a process saves the startup
-time of a new interpreter on every request. A worker retires after 200
-requests, and a temporary worker handles a request when all four are busy,
-so a slow album lookup never holds up a skip. Covers are binary, so
-`artwork.js` and `thumbnail.js` still run in their own processes. Because
-Apple Events still come from `osascript`, rebuilding never asks again for
-permission to control Music. `Music.m` also checks artwork against the
-requested track. Playback and volume changes are serialized separately
-from artwork downloads.
+`music.js`, `volume.js`, `artwork.js`, and `thumbnail.js` over pipes.
+Reusing a process saves the startup time of a new interpreter on every
+request. A worker retires after 200 requests, extra workers from a burst
+retire once they have been idle for a minute, and a temporary worker handles
+a request when all four are busy, so a slow album lookup never holds up a
+skip. Because Apple Events still come from `osascript`, rebuilding never
+asks again for permission to control Music. `Music.m` also checks artwork
+against the requested track. Playback changes and volume changes each run in
+order, separately from each other and from artwork downloads.
+
+The server handles 32 requests at a time. At most 24 of them can wait for
+Music, and further ones get `busy`, so the page and `/health` still answer
+when Music hangs.
 
 Run `make test` to check configuration, authentication, HTTP routing, SSE,
-seeking, volume handling, the worker pool, and change notifications.
+seeking, volume handling, slow clients, the worker pool, and change notifications.
 The server builds both pages from `index.html`. For `/client`, it includes
 `web/artwork.css`, `web/cover.js`, and `web/client.js` in the same response.
 The native apps handle the window, fullscreen, connection retries, and

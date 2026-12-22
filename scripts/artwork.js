@@ -5,7 +5,6 @@ function run() {
     return JSON.stringify([p.persistentID || p.id, p.name, p.artist, p.album]);
   }
   var p = m.currentTrack.properties();
-  ObjC.import("AppKit");
   var data = null,
     trusted = false,
     matchedLocalArt = false;
@@ -54,7 +53,7 @@ function run() {
   // An empty album tells the server this image already matched the song.
   var album = trusted ? "" : JSON.stringify([p.album || p.name]);
   var header = id + "\n" + album + "\n";
-  var out = $.NSFileHandle.fileHandleWithStandardOutput;
-  out.writeData($(header).dataUsingEncoding($.NSUTF8StringEncoding));
-  out.writeData(data);
+  var reply = $.NSMutableData.dataWithData($(header).dataUsingEncoding($.NSUTF8StringEncoding));
+  reply.appendData(data);
+  return reply;
 }
