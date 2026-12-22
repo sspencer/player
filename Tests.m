@@ -590,6 +590,8 @@ static void testNotifications(void) {
 @implementation FakeCatalog
 - (NSArray *)download:(NSArray<NSURL *> *)urls until:(NSTimeInterval)deadline {
     (void)deadline;
+    // Apple limits requests per minute, so each catalog call may send only one.
+    assert(urls.count == 1);
     NSMutableArray *out = [NSMutableArray array];
     for (NSURL *u in urls) {
         if (_fail) { [out addObject:NSNull.null]; continue; }
@@ -605,16 +607,17 @@ static void testNotifications(void) {
                   @"collectionName":@"Abbey", @"collectionId":@1441164426, @"trackTimeMillis":@120000,
                   @"discNumber":@1, @"trackNumber":@1, @"artworkUrl100":@"https://evil.example/a.jpg"}
             ];
-        } else if ([s containsString:@"entity=song"]) {
-            results = @[@{@"trackId":@10, @"trackName":@"Come Together", @"artistName":@"The Beatles",
-                          @"collectionName":@"Abbey Road", @"collectionId":@1441164426,
-                          @"trackTimeMillis":@259000, @"artworkUrl100":@"https://is1.mzstatic.com/s.jpg"}];
-        } else if ([s containsString:@"entity=album"]) {
-            results = @[@{@"collectionId":@1441164426, @"collectionName":@"Abbey Road",
-                          @"artistName":@"The Beatles", @"trackCount":@17,
-                          @"artworkUrl100":@"https://is1.mzstatic.com/al.jpg"}];
-        } else if ([s containsString:@"entity=musicArtist"]) {
-            results = @[@{@"artistId":@136975, @"artistName":@"The Beatles", @"primaryGenreName":@"Rock"}];
+        } else if ([s containsString:@"entity=song,album,musicArtist"]) {
+            results = @[
+                @{@"wrapperType":@"collection", @"collectionId":@1441164426, @"collectionName":@"Abbey Road",
+                  @"artistName":@"The Beatles", @"trackCount":@17,
+                  @"artworkUrl100":@"https://is1.mzstatic.com/al.jpg"},
+                @{@"wrapperType":@"artist", @"artistId":@136975, @"artistName":@"The Beatles", @"primaryGenreName":@"Rock"},
+                @{@"wrapperType":@"track", @"kind":@"song", @"trackId":@10, @"trackName":@"Come Together",
+                  @"artistName":@"The Beatles", @"collectionName":@"Abbey Road", @"collectionId":@1441164426,
+                  @"trackTimeMillis":@259000, @"artworkUrl100":@"https://is1.mzstatic.com/s.jpg"},
+                @{@"wrapperType":@"track", @"kind":@"music-video", @"trackId":@11, @"trackName":@"Abbey Road (Documentary)"}
+            ];
         }
         [out addObject:[NSJSONSerialization dataWithJSONObject:@{@"results":results} options:0 error:nil]];
     }
