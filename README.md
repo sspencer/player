@@ -238,9 +238,14 @@ and special library views.
 
 ### Search the Music library
 
-Choose **Search** beside **Playlists** and type a song, album, or artist.
-The results come from the Mac’s Music library. Search ignores case and
-accents, so “cafe” also finds “Café”.
+Choose **Search** beside **Playlists** and type a song, album, artist, or
+playlist. The results come from the Mac’s Music library, followed by matches
+from the Apple Music catalog. Library search ignores case and accents, so
+“cafe” also finds “Café”, and each word can match a different field.
+
+Each search sends its text from the Mac to Apple's iTunes search service. Your
+browser loads the covers of catalog results directly from Apple. Selecting a
+catalog song or artist opens it in Music on the Mac instead of playing it.
 
 Select a song to play it immediately. Open an album to see its tracks in
 disc and track order, or choose an artist to browse their albums and songs.
@@ -529,13 +534,13 @@ Every error response is JSON with a readable `error` message and a stable
 
 | Status | Codes |
 | --- | --- |
-| 400 | `bad_request`, `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album`, `song_unavailable`, `album_unavailable`, `album_failed`, `playlist_unavailable`, `playlist_empty` |
+| 400 | `bad_request`, `invalid_amount`, `invalid_position`, `invalid_id`, `missing_id`, `invalid_query`, `invalid_search`, `invalid_album`, `invalid_kind`, `catalog_failed`, `song_unavailable`, `album_unavailable`, `album_failed`, `playlist_unavailable`, `playlist_empty` |
 | 401 | `unauthorized` |
 | 403 | `forbidden` |
 | 404 | `not_found`, `no_artwork` |
 | 405 | `method_not_allowed` |
-| 500 | `music_failed`, `volume_failed`, `library_unavailable` |
-| 503 | `stream_unavailable`, `busy` |
+| 500 | `music_failed`, `music_unavailable`, `volume_failed`, `library_unavailable` |
+| 503 | `stream_unavailable`, `busy`, `catalog_unavailable` |
 
 ### Health check
 
