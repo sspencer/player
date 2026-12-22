@@ -360,7 +360,7 @@ static NSString *safeArtwork(id value) {
 - (NSDictionary *)catalogSearch:(NSString *)text album:(NSInteger)album {
     NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 4;
     if (album) {
-        NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://itunes.apple.com/lookup?id=%ld&entity=song", (long)album]];
+        NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://itunes.apple.com/lookup?id=%ld&entity=song&limit=200", (long)album]];
         id reply = [_covers download:@[url] until:deadline][0];
         if (reply == NSNull.null) return nil;
         NSDictionary *parsed = [NSJSONSerialization JSONObjectWithData:reply options:0 error:nil];

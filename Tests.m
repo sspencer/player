@@ -595,7 +595,7 @@ static void testNotifications(void) {
         if (_fail) { [out addObject:NSNull.null]; continue; }
         NSString *s = u.absoluteString;
         NSArray *results = @[];
-        if ([s containsString:@"lookup?id=1441164426"]) {
+        if ([s containsString:@"lookup?id=1441164426&entity=song&limit=200"]) {
             results = @[
                 @{@"wrapperType":@"collection", @"collectionId":@1441164426},
                 @{@"kind":@"song", @"trackId":@2, @"trackName":@"Two", @"artistName":@"Band",
