@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME="$tmp"
 unset PLAYER_URL
 mkdir "$tmp/player"
-config="$tmp/player/client.ini"
+config="$tmp/jukebox/config.ini"
 legacy="$tmp/player/client.cfg"
 
 check() {
@@ -28,8 +28,8 @@ invalid() {
     fi
 }
 
-"$bin" --help | grep -q 'player-client'
-"$bin" --help | grep -Fq 'player/client.ini'
+"$bin" --help | grep -q 'jukebox'
+"$bin" --help | grep -Fq 'jukebox/config.ini'
 check http://127.0.0.1:8888
 if [ "$(uname -s)" = Linux ]; then
     printf 'https://old.local\n' >"$tmp/player/client-url"
@@ -42,10 +42,28 @@ fi
 printf 'https://previous.local\n' >"$legacy"
 check https://previous.local
 test ! -e "$legacy"
-test "$(cat "$config")" = https://previous.local
-printf 'https://ignored.local\n' >"$legacy"
-printf '  https://mini.local:8888/  \n' >"$config"
+test "$(cat "$config")" = "url = https://previous.local"
+rm "$config"
+old="$tmp/player/client.ini"
+printf 'bad-url\n' >"$old"
+invalid
+test -f "$old"
+test ! -e "$config"
+printf '  https://mini.local:8888/  \n' >"$old"
 check https://mini.local:8888/
+test ! -e "$old"
+test "$(cat "$config")" = "url = https://mini.local:8888/"
+printf 'https://ignored.local\n' >"$old"
+printf 'https://ignored.local\n' >"$legacy"
+printf ' # comment\n; comment\nfuture = yes\n  url = https://new.local  \r\n' >"$config"
+check https://new.local
+test "$(cat "$old")" = https://ignored.local
+printf 'url=http://one.local\nurl=http://two.local\n' >"$config"
+invalid
+printf 'url = \n' >"$config"
+invalid
+printf 'future = yes\n' >"$config"
+check http://127.0.0.1:8888
 test "$(cat "$legacy")" = https://ignored.local
 printf 'not a URL\n' >"$config"
 invalid

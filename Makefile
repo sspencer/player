@@ -1,3 +1,29 @@
+OS := $(shell uname -s)
+PREFIX ?= $(HOME)/.local
+
+all: client
+install: install-client
+ifeq ($(OS),Darwin)
+all: server
+server: player
+install-server: player
+	install -d "$(DESTDIR)$(PREFIX)/bin"
+	install -m 755 player "$(DESTDIR)$(PREFIX)/bin/player"
+else
+server install-server:
+	@echo "The Player server requires macOS." >&2
+	@exit 1
+endif
+
+ifeq ($(SERVER),1)
+install: install-server
+endif
+
+install-client:
+	$(MAKE) -C client install
+
+.PHONY: all server install install-client install-server
+
 OBJC = clang
 OBJCFLAGS ?= -Wall -Wextra -Werror -O2 -std=c23 -fobjc-arc
 FRAMEWORKS = -framework Foundation -framework Network -framework Security -framework CoreAudio -framework CoreGraphics -framework ImageIO
@@ -26,6 +52,7 @@ client:
 	$(MAKE) -C client
 
 clean:
+	$(MAKE) -C client clean
 	rm -f player player.tmp player_test player_https_test Player.alfredworkflow
 
 # Package the Alfred workflow. Open the result to install it in Alfred.

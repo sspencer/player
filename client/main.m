@@ -1,3 +1,4 @@
+#include "config.h"
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
 #import <WebKit/WebKit.h>
@@ -16,9 +17,9 @@ static NSString *serverAddress(NSArray<NSString *> *args, BOOL *print, NSSize *s
     for (NSUInteger i = 1; i < args.count; i++) {
         NSString *arg = args[i];
         if ([arg isEqual:@"--help"] || [arg isEqual:@"-h"]) {
-            puts("Usage: player-client [--print-url] [--size WIDTHxHEIGHT] [-u URL | --url URL | URL]\n"
+            puts("Usage: jukebox [--print-url] [--size WIDTHxHEIGHT] [-u URL | --url URL | URL]\n"
                  "Priority: --url or positional URL, PLAYER_URL, "
-                 "$XDG_CONFIG_HOME/player/client.ini, http://127.0.0.1:8888");
+                 "$XDG_CONFIG_HOME/jukebox/config.ini, http://127.0.0.1:8888");
             return nil;
         }
         if ([arg isEqual:@"--print-url"]) {
@@ -42,25 +43,16 @@ static NSString *serverAddress(NSArray<NSString *> *args, BOOL *print, NSSize *s
     }
     NSDictionary *env = NSProcessInfo.processInfo.environment;
     if (!address && [env[@"PLAYER_URL"] length]) address = env[@"PLAYER_URL"];
+    JukeboxConfig config = {0};
+    NSString *dir = env[@"XDG_CONFIG_HOME"];
+    if (!dir.length) dir = [NSHomeDirectory() stringByAppendingPathComponent:@".config"];
     if (!address) {
-        NSString *dir = env[@"XDG_CONFIG_HOME"];
-        if (!dir.length) dir = [NSHomeDirectory() stringByAppendingPathComponent:@".config"];
-        NSString *path = [dir stringByAppendingPathComponent:@"player/client.ini"];
-        NSError *failure = nil;
-        NSFileManager *files = NSFileManager.defaultManager;
-        if (![files fileExistsAtPath:path]) {
-            NSString *old = [dir stringByAppendingPathComponent:@"player/client.cfg"];
-            BOOL directory = NO;
-            if ([files fileExistsAtPath:old isDirectory:&directory] && !directory &&
-                ![files moveItemAtPath:old toPath:path error:&failure]) {
-                *error = failure.localizedDescription;
-                return nil;
-            }
+        int status = read_config(dir.fileSystemRepresentation, &config);
+        if (status) {
+            *error = [NSString stringWithFormat:@"Cannot read Jukebox configuration: %s (expected url = URL)", strerror(status)];
+            return nil;
         }
-        NSString *saved = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:&failure];
-        if (saved) address = [saved stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        else if (failure.code == NSFileReadNoSuchFileError) address = @"http://127.0.0.1:8888";
-        else { *error = failure.localizedDescription; return nil; }
+        address = config.url ? [NSString stringWithUTF8String:config.url] : @"http://127.0.0.1:8888";
     }
     NSURLComponents *url = [NSURLComponents componentsWithString:address encodingInvalidCharacters:NO];
     if (!url.URL || !url.host.length || url.user || url.password || url.query || url.fragment ||
@@ -69,6 +61,12 @@ static NSString *serverAddress(NSArray<NSString *> *args, BOOL *print, NSSize *s
         *error = @"Expected an HTTP or HTTPS server URL such as https://mini.local:8888";
         return nil;
     }
+    if (config.legacy) {
+        int status = migrate_config(dir.fileSystemRepresentation, &config);
+        if (status) fprintf(stderr, "Cannot migrate %s: %s\n", config.legacy, strerror(status));
+    }
+    free(config.legacy);
+    free(config.url);
     return address;
 }
 
@@ -117,9 +115,9 @@ static NSMenu *submenu(NSMenu *bar, NSString *title) {
 
 static void setupMenu(void) {
     NSMenu *bar = [NSMenu new];
-    NSMenu *app = submenu(bar, @"Player Client");
-    [app addItemWithTitle:@"Hide Player Client" action:@selector(hide:) keyEquivalent:@"h"];
-    [app addItemWithTitle:@"Quit Player Client" action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenu *app = submenu(bar, @"Jukebox");
+    [app addItemWithTitle:@"Hide Jukebox" action:@selector(hide:) keyEquivalent:@"h"];
+    [app addItemWithTitle:@"Quit Jukebox" action:@selector(terminate:) keyEquivalent:@"q"];
     NSMenu *edit = submenu(bar, @"Edit");
     [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
     [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
@@ -163,7 +161,7 @@ static void setupMenu(void) {
         backing:NSBackingStoreBuffered defer:NO];
     _window.exactSize = sized;
     _window.releasedWhenClosed = NO;
-    _window.title = @"Player Client";
+    _window.title = @"Jukebox";
     _window.titleVisibility = NSWindowTitleHidden;
     _window.titlebarAppearsTransparent = YES;
     _window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
@@ -218,7 +216,7 @@ static void setupMenu(void) {
 - (void)setPlaying:(BOOL)playing {
     if (playing && !_display)
         IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep,
-            kIOPMAssertionLevelOn, CFSTR("Player Client is showing playback"), &_display);
+            kIOPMAssertionLevelOn, CFSTR("Jukebox is showing playback"), &_display);
     else if (!playing && _display) {
         IOPMAssertionRelease(_display);
         _display = 0;

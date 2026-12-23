@@ -34,7 +34,7 @@ system's `/usr/bin/osascript`. There are no third-party dependencies.
 Build and start the server from the repository root.
 
 ```sh
-make
+make server
 ./player
 ```
 
@@ -53,7 +53,14 @@ commands. Press **Ctrl+C** in the server terminal to stop `player`.
 
 Use `./player --version` to print the version or `./player --help` to list options.
 
-## Desktop artwork clients
+## Jukebox desktop client
+
+From the repository root, `make` builds Jukebox for the current OS and
+also builds the Player server on macOS. Use `make client` for just Jukebox.
+Run `make install` to build and install Jukebox for your account.
+
+On macOS, `make install SERVER=1` installs both, and `make install-server`
+installs only the server. Run `~/.local/bin/player` to start it.
 
 The [Mac and Linux clients](client/) open in Artwork mode with the same
 borderless layout, keyboard shortcuts, and cover handling. Both use WebKit to
@@ -67,8 +74,7 @@ lines: they shrink to fit, then end with an ellipsis. The typeface is
 [SIL Open Font License](web/figtree-OFL.txt).
 
 To upgrade from a version that bundled the desktop interface, update the
-server first and rebuild each native client once. Keep the server address
-in `client.ini` unchanged. The apps append `/client` automatically. Future
+server first and rebuild each native client once. The apps append `/client` automatically. Future
 interface changes only require rebuilding and restarting the server.
 
 ### Mac
@@ -76,17 +82,17 @@ interface changes only require rebuilding and restarting the server.
 Build with the macOS Command Line Tools from the repository root.
 
 ```sh
-make client
-open "client/Player Client.app"
+make install
+open ~/Applications/Jukebox.app
 ```
 
-You can copy the app to Applications. To use a different server for one
-launch, run `open "client/Player Client.app" --args https://mini.local:8888`.
+To use a different server for one
+launch, run `open ~/Applications/Jukebox.app --args https://mini.local:8888`.
 Use **Option-drag** anywhere to move the window, **⌘M** to minimize,
 **⌘W** to close, and **⌘Q** to quit.
 
 Both clients accept `--size WIDTHxHEIGHT` to open at a given size, such as
-`open -n "client/Player Client.app" --args --size 1920x720`.
+`open -n ~/Applications/Jukebox.app --args --size 1920x720`.
 
 ### Linux
 
@@ -95,35 +101,45 @@ pkg-config, and the development files for `gtk+-3.0` and `webkit2gtk-4.1`.
 Replace the example address with your Mac's address.
 
 ```sh
-make -C client
-./client/player-client http://mac-mini.local:8888
+make install
+jukebox http://mac-mini.local:8888
 ```
 
-When upgrading from `player` or `player-remote`, run `make -C client clean`
-before building and update launchers to use `player-client`.
+Launch **Jukebox** from the application menu or run `~/.local/bin/jukebox`
+from any directory. Add `~/.local/bin` to your `PATH` if needed. Existing
+`player-client` users can keep their server settings.
 
 ### Server address and controls
 
-Save a single URL on one line in `~/.config/player/client.ini`, for example
-`https://mini.local:8888`. This file is separate from the server's
-`config.ini`. Both clients use the first available address in this order.
+Jukebox reads `~/.config/jukebox/config.ini` (or
+`$XDG_CONFIG_HOME/jukebox/config.ini` when set). Use one `name = value`
+per line. Blank lines, lines starting with `#` or `;`, and unknown settings
+are ignored. Specify the URL at most once.
+
+```ini
+url = https://mini.local:8888
+```
+
+Both clients use the first available address in this order.
 
 1. A positional URL or `--url URL` (also `-u URL`)
 2. The `PLAYER_URL` environment variable
-3. `$XDG_CONFIG_HOME/player/client.ini`, defaulting to `~/.config/player/client.ini`
+3. The `url` setting in Jukebox's config file
 4. `http://127.0.0.1:8888`
 
-When reading the saved address, both clients rename `client.cfg` to
-`client.ini` if the new file is missing. Linux also checks the older
-`client-url` file if neither file exists.
+When reading settings for the first time, if the new file is missing,
+Jukebox converts the old address from `player/client.ini`, `player/client.cfg`,
+or `player/client-url` (in that order) under the same configuration root.
+It removes the source file after saving the new one. The Player server's
+`player/config.ini` is separate.
 
 Check the resolved address without opening a window.
 
 ```sh
 # macOS
-"client/Player Client.app/Contents/MacOS/player-client" --print-url
+~/Applications/Jukebox.app/Contents/MacOS/jukebox --print-url
 # Linux
-./client/player-client --print-url
+jukebox --print-url
 ```
 
 For HTTPS, the client computer must trust the certificate issuer.
@@ -734,7 +750,7 @@ client with `--size 1920x720`.
 
 Run `make -C client test` to build the desktop client and check URL resolution
 on macOS or Linux. Use `make -C client clean` to remove the desktop build
-and `make clean` to remove the server build.
+and `make clean` to remove both builds.
 
 [GitHub Actions](.github/workflows/test.yml) runs `make`, `make test`, and
 `make test-https` on a macOS runner for every push to `master` and every pull

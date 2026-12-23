@@ -1,3 +1,4 @@
+#include "config.h"
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
 #include <stdio.h>
@@ -99,14 +100,14 @@ static void inhibit_try(InhibitKind kind) {
     if (kind == INHIBIT_SCREENSAVER) {
         g_dbus_connection_call(session_bus,
             "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver",
-            "Inhibit", g_variant_new("(ss)", "Player", "Playing music"),
+            "Inhibit", g_variant_new("(ss)", "Jukebox", "Playing music"),
             G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
             inhibit_reply, GINT_TO_POINTER(INHIBIT_SCREENSAVER));
     } else if (kind == INHIBIT_GNOME) {
         // Flag 8 inhibits idle/screensaver without blocking logout or suspend.
         g_dbus_connection_call(session_bus,
             "org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager",
-            "Inhibit", g_variant_new("(susu)", "Player", (guint32)0, "Playing music", (guint32)8),
+            "Inhibit", g_variant_new("(susu)", "Jukebox", (guint32)0, "Playing music", (guint32)8),
             G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
             inhibit_reply, GINT_TO_POINTER(INHIBIT_GNOME));
     } else if (kind == INHIBIT_PORTAL) {
@@ -237,7 +238,7 @@ int main(int argc, char **argv) {
     g_autoptr(GOptionContext) args = g_option_context_new("[URL]");
     g_option_context_add_main_entries(args, options, NULL);
     g_option_context_set_summary(args, "Priority: --url or positional URL, PLAYER_URL, "
-                                       "$XDG_CONFIG_HOME/player/client.ini, http://127.0.0.1:8888");
+                                       "$XDG_CONFIG_HOME/jukebox/config.ini, http://127.0.0.1:8888");
     g_autoptr(GError) error = NULL;
     if (!g_option_context_parse(args, &argc, &argv, &error)) {
         g_printerr("%s\n", error->message);
@@ -253,35 +254,17 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    g_autofree char *saved = NULL;
+    JukeboxConfig config = {0};
     url = option_url ? option_url : argv[1];
     if (!url) {
         url = g_getenv("PLAYER_URL");
         if (!url || !*url) {
-            g_autofree char *path = g_build_filename(g_get_user_config_dir(), "player", "client.ini", NULL);
-            // Prefer the most recent saved address and never replace client.ini.
-            if (!g_file_test(path, G_FILE_TEST_EXISTS)) {
-                const char *legacy[] = {"client.cfg", "client-url"};
-                for (size_t i = 0; i < G_N_ELEMENTS(legacy); i++) {
-                    g_autofree char *old = g_build_filename(g_get_user_config_dir(), "player", legacy[i], NULL);
-                    if (!g_file_test(old, G_FILE_TEST_IS_REGULAR)) continue;
-                    g_autoptr(GFile) source = g_file_new_for_path(old);
-                    g_autoptr(GFile) target = g_file_new_for_path(path);
-                    if (!g_file_move(source, target, G_FILE_COPY_NONE, NULL, NULL, NULL, &error)) {
-                        g_printerr("Cannot rename %s to client.ini: %s\n", legacy[i], error->message);
-                        return 2;
-                    }
-                    break;
-                }
-            }
-            if (g_file_get_contents(path, &saved, NULL, &error))
-                url = g_strstrip(saved);
-            else if (g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT))
-                url = "http://127.0.0.1:8888";
-            else {
-                g_printerr("%s\n", error->message);
+            int status = read_config(g_get_user_config_dir(), &config);
+            if (status) {
+                g_printerr("Cannot read Jukebox configuration: %s (expected url = URL)\n", g_strerror(status));
                 return 2;
             }
+            url = config.url ? config.url : "http://127.0.0.1:8888";
         }
     }
     g_autoptr(GUri) uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
@@ -293,16 +276,24 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    if (config.legacy) {
+        int status = migrate_config(g_get_user_config_dir(), &config);
+        if (status) g_printerr("Cannot migrate %s: %s\n", config.legacy, g_strerror(status));
+        free(config.legacy);
+    }
     if (print_url) {
         g_print("%s\n", url);
         return 0;
     }
 
     g_autofree char *page = g_uri_resolve_relative(url, "/client", G_URI_FLAGS_NONE, NULL);
+    free(config.url);
     url = page;
+    g_set_application_name("Jukebox");
     gtk_init(NULL, NULL);
+    gtk_window_set_default_icon_name("jukebox");
     window = GTK_WINDOW(gtk_window_new(GTK_WINDOW_TOPLEVEL));
-    gtk_window_set_title(window, "Player");
+    gtk_window_set_title(window, "Jukebox");
     gtk_window_set_default_size(window, width, height);
     g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
     g_signal_connect(window, "key-press-event", G_CALLBACK(key_pressed), NULL);

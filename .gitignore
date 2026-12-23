@@ -1,5 +1,7 @@
 player
 /client/player-remote
+/client/jukebox
+/client/Jukebox.app/
 /client/player-client
 /client/Player Client.app/
 /client/Player.iconset/

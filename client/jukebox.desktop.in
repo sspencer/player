@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Jukebox
+Comment=Control Music on your Mac through Player
+Exec="@BINDIR@/jukebox"
+Icon=jukebox
+Terminal=false
+Categories=AudioVideo;Audio;Music;
