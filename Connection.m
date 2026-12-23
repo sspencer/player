@@ -77,12 +77,30 @@ static dispatch_data_t payload(NSData *data) {
     dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, 60*NSEC_PER_SEC);
     if (_tls) {
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        __block BOOL ok = NO;
         nw_connection_send(_tls, dispatch_data_create_concat(payload(headers), payload(body)),
             NW_CONNECTION_FINAL_MESSAGE_CONTEXT, true, ^(nw_error_t error) {
-                (void)error;
+                ok = !error;
                 dispatch_semaphore_signal(done);
             });
-        dispatch_semaphore_wait(done, deadline);
+        if (dispatch_semaphore_wait(done, deadline) || !ok) return;
+        // nw_connection_send completes once bytes are queued, not when the peer
+        // has read them. Wait for the peer to close after receiving the reply
+        // so dealloc's nw_connection_cancel cannot truncate large covers.
+        NSTimeInterval end = NSProcessInfo.processInfo.systemUptime + 10;
+        for (int i = 0; i < 16; i++) {
+            NSTimeInterval left = end - NSProcessInfo.processInfo.systemUptime;
+            if (left <= 0) break;
+            dispatch_semaphore_t drained = dispatch_semaphore_create(0);
+            __block BOOL closed = YES;
+            nw_connection_receive(_tls, 1, 1024,
+                ^(dispatch_data_t data, nw_content_context_t context, bool complete, nw_error_t error) {
+                    (void)data; (void)context;
+                    closed = complete || error != nil;
+                    dispatch_semaphore_signal(drained);
+                });
+            if (dispatch_semaphore_wait(drained, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(left*NSEC_PER_SEC))) || closed) break;
+        }
         return;
     }
     for (NSData *data in @[headers, body]) {

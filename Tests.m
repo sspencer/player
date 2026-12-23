@@ -1,6 +1,9 @@
 #import "Player.h"
 #import <ImageIO/ImageIO.h>
+#import <Network/Network.h>
+#import <Security/Security.h>
 #import <assert.h>
+#import <netinet/in.h>
 #import <signal.h>
 #import <sys/socket.h>
 #import <unistd.h>
@@ -643,6 +646,134 @@ static void testCatalogSearch(void) {
     assert([offline containsString:@"503 Service Unavailable"] && [body(offline)[@"code"] isEqual:@"catalog_unavailable"]);
 }
 
+static uint16_t freePort(void) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(fd >= 0);
+    struct sockaddr_in addr = {.sin_len=sizeof addr, .sin_family=AF_INET, .sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
+    assert(bind(fd, (struct sockaddr *)&addr, sizeof addr) == 0);
+    socklen_t len = sizeof addr;
+    assert(getsockname(fd, (struct sockaddr *)&addr, &len) == 0);
+    close(fd);
+    return ntohs(addr.sin_port);
+}
+
+static BOOL runTool(NSString *path, NSArray<NSString *> *args) {
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:path];
+    task.arguments = args;
+    task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+    task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    if (![task launchAndReturnError:nil]) return NO;
+    [task waitUntilExit];
+    return task.terminationStatus == 0;
+}
+
+// Large covers over TLS must drain completely instead of being cut off when
+// Connection's dealloc cancels the nw_connection.
+static void testLargeTLSResponse(void) {
+    NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                     [@"player-tls-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+    assert([NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES
+                                                    attributes:nil error:nil]);
+    NSString *key = [dir stringByAppendingPathComponent:@"k.pem"];
+    NSString *cert = [dir stringByAppendingPathComponent:@"c.pem"];
+    NSString *p12 = [dir stringByAppendingPathComponent:@"t.p12"];
+    assert(runTool(@"/usr/bin/openssl", @[@"req", @"-x509", @"-newkey", @"rsa:2048", @"-nodes",
+        @"-keyout", key, @"-out", cert, @"-days", @"1", @"-subj", @"/CN=127.0.0.1"]));
+    assert(runTool(@"/usr/bin/openssl", @[@"pkcs12", @"-export", @"-out", p12, @"-inkey", key,
+        @"-in", cert, @"-passout", @"pass:changeit"]));
+
+    uint16_t port = freePort();
+    Settings *settings = parse(@[@"--bind", @"127.0.0.1", @"--port", @(port).stringValue, @"--tls", p12],
+                               @{@"PLAYER_TLS_PASSWORD":@"changeit"});
+    assert(settings);
+    NSMutableData *large = [NSMutableData dataWithLength:2 * 1024 * 1024];
+    uint8_t *p = large.mutableBytes;
+    for (NSUInteger i = 0; i < large.length; i++) p[i] = (uint8_t)(i * 31 + 7);
+    NSData *headers = bytes([NSString stringWithFormat:
+        @"HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: %lu\r\nConnection: close\r\n\r\n",
+        (unsigned long)large.length]);
+    dispatch_semaphore_t handlerDone = dispatch_semaphore_create(0);
+    __block NSTimeInterval respondedAt = 0;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [Connection listenTLS:settings handler:^(Connection *client, NSString *peer) {
+            (void)peer;
+            char req[1024];
+            [client read:req length:sizeof req];
+            [client respond:headers body:large];
+            respondedAt = NSProcessInfo.processInfo.systemUptime;
+            dispatch_semaphore_signal(handlerDone);
+        }];
+    });
+
+    // Connect a TLS client that reads in small chunks with pauses, then closes.
+    nw_parameters_t params = nw_parameters_create_secure_tcp(^(nw_protocol_options_t options) {
+        sec_protocol_options_t tls = nw_tls_copy_sec_protocol_options(options);
+        sec_protocol_options_set_verify_block(tls, ^(sec_protocol_metadata_t m, sec_trust_t t,
+                                                     sec_protocol_verify_complete_t complete) {
+            (void)m; (void)t; complete(true);
+        }, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+    }, NW_PARAMETERS_DEFAULT_CONFIGURATION);
+    dispatch_queue_t q = dispatch_queue_create("player.tls.test", DISPATCH_QUEUE_SERIAL);
+    nw_connection_t conn = nil;
+    for (int attempt = 0; attempt < 40; attempt++) {
+        nw_endpoint_t ep = nw_endpoint_create_host("127.0.0.1", @(port).stringValue.UTF8String);
+        nw_connection_t c = nw_connection_create(ep, params);
+        dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+        __block BOOL ok = NO;
+        nw_connection_set_queue(c, q);
+        nw_connection_set_state_changed_handler(c, ^(nw_connection_state_t state, nw_error_t error) {
+            (void)error;
+            if (state == nw_connection_state_ready) { ok = YES; dispatch_semaphore_signal(ready); }
+            else if (state == nw_connection_state_failed || state == nw_connection_state_waiting)
+                dispatch_semaphore_signal(ready);
+        });
+        nw_connection_start(c);
+        dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 2*NSEC_PER_SEC));
+        if (ok) { conn = c; break; }
+        nw_connection_cancel(c);
+        usleep(50000);
+    }
+    assert(conn != nil);
+
+    NSData *reqData = bytes(@"GET /artwork HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    dispatch_semaphore_t sent = dispatch_semaphore_create(0);
+    nw_connection_send(conn, dispatch_data_create(reqData.bytes, reqData.length, NULL, ^{ (void)reqData; }),
+        NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true, ^(nw_error_t error) {
+            assert(!error);
+            dispatch_semaphore_signal(sent);
+        });
+    assert(!dispatch_semaphore_wait(sent, dispatch_time(DISPATCH_TIME_NOW, 5*NSEC_PER_SEC)));
+
+    NSMutableData *received = [NSMutableData dataWithCapacity:headers.length + large.length];
+    NSUInteger expected = headers.length + large.length;
+    while (received.length < expected) {
+        dispatch_semaphore_t got = dispatch_semaphore_create(0);
+        __block BOOL failed = NO, eof = NO;
+        nw_connection_receive(conn, 1, 16384,
+            ^(dispatch_data_t data, nw_content_context_t context, bool complete, nw_error_t error) {
+                (void)context;
+                if (data) [received appendData:(NSData *)data];
+                if (error) failed = YES;
+                if (complete) eof = YES;
+                dispatch_semaphore_signal(got);
+            });
+        assert(!dispatch_semaphore_wait(got, dispatch_time(DISPATCH_TIME_NOW, 10*NSEC_PER_SEC)));
+        assert(!failed);
+        if (eof) break;
+        if (received.length % (256 * 1024) < 16384) usleep(10000);
+    }
+    assert(received.length == expected);
+    assert([[received subdataWithRange:NSMakeRange(headers.length, large.length)] isEqual:large]);
+    // Server must still be draining until we close our side.
+    usleep(100000);
+    NSTimeInterval closedAt = NSProcessInfo.processInfo.systemUptime;
+    nw_connection_cancel(conn);
+    assert(!dispatch_semaphore_wait(handlerDone, dispatch_time(DISPATCH_TIME_NOW, 5*NSEC_PER_SEC)));
+    assert(respondedAt >= closedAt - 0.02);
+    [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
+}
+
 int main(void) {
     @autoreleasepool {
         signal(SIGPIPE, SIG_IGN);
@@ -658,7 +789,8 @@ int main(void) {
             @autoreleasepool { i == 0 ? testScripts() : i == 1 ? testSlowRequest() : testHungMusic(); }
         });
         testNotifications();
-        puts("All ten test groups passed.");
+        testLargeTLSResponse();
+        puts("All eleven test groups passed.");
     }
     return 0;
 }

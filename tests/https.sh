@@ -36,6 +36,13 @@ sed -E 's/data-ui-version="[a-f0-9]{64}"/data-ui-version="__UI_VERSION__"/' "$tm
 request -f "$url/client" >"$tmp/client"
 grep -q 'setPlayerFullscreen' "$tmp/client"
 grep -q 'function desktopArtwork' "$tmp/client"
+# Desktop cover loading must retry /artwork rather than downgrading to /thumbnail.
+if sed -n '/function desktopArtwork/,/^}/p' "$tmp/client" | grep -q '/thumbnail'; then
+    echo 'Unexpected thumbnail fallback in desktopArtwork' >&2
+    exit 1
+fi
+# Throttled TLS download of a multi-segment response must complete without truncation.
+request -f --limit-rate 50k "$url/client" | cmp - "$tmp/client"
 request -f "$url/figtree.woff2" | cmp - web/figtree.woff2
 test "$(request -o /dev/null -w '%{http_code}' "$url/events")" = 401
 # The initial SSE comment arrives before Music supplies its first snapshot.
