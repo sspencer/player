@@ -720,17 +720,22 @@ static void testLargeTLSResponse(void) {
         nw_endpoint_t ep = nw_endpoint_create_host("127.0.0.1", @(port).stringValue.UTF8String);
         nw_connection_t c = nw_connection_create(ep, params);
         dispatch_semaphore_t ready = dispatch_semaphore_create(0);
-        __block BOOL ok = NO;
+        __block BOOL ok = NO, settled = NO;
         nw_connection_set_queue(c, q);
         nw_connection_set_state_changed_handler(c, ^(nw_connection_state_t state, nw_error_t error) {
             (void)error;
-            if (state == nw_connection_state_ready) { ok = YES; dispatch_semaphore_signal(ready); }
-            else if (state == nw_connection_state_failed || state == nw_connection_state_waiting)
+            if (settled) return;
+            if (state == nw_connection_state_ready) { ok = settled = YES; dispatch_semaphore_signal(ready); }
+            else if (state == nw_connection_state_failed || state == nw_connection_state_waiting) {
+                settled = YES;
                 dispatch_semaphore_signal(ready);
+            }
         });
         nw_connection_start(c);
         dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 2*NSEC_PER_SEC));
-        if (ok) { conn = c; break; }
+        __block BOOL connected = NO;
+        dispatch_sync(q, ^{ settled = YES; connected = ok; });
+        if (connected) { conn = c; break; }
         nw_connection_cancel(c);
         usleep(50000);
     }
@@ -790,7 +795,7 @@ int main(void) {
         });
         testNotifications();
         testLargeTLSResponse();
-        puts("All eleven test groups passed.");
+        puts("All twelve test groups passed.");
     }
     return 0;
 }

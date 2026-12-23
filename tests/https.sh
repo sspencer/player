@@ -42,7 +42,7 @@ if sed -n '/function desktopArtwork/,/^}/p' "$tmp/client" | grep -q '/thumbnail'
     exit 1
 fi
 # Throttled TLS download of a multi-segment response must complete without truncation.
-request -f --limit-rate 50k "$url/client" | cmp - "$tmp/client"
+request -f --max-time 15 --limit-rate 50k "$url/client" | cmp - "$tmp/client"
 request -f "$url/figtree.woff2" | cmp - web/figtree.woff2
 test "$(request -o /dev/null -w '%{http_code}' "$url/events")" = 401
 # The initial SSE comment arrives before Music supplies its first snapshot.
